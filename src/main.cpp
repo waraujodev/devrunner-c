@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include "atualizacoes.h"
 #include "banco.h"
 #include "processo.h"
 #include "terminal.h"
@@ -1190,6 +1191,8 @@ public:
         });
         acao("Restaurar backup",[this]{ manutencao(true); });
         acao("Limpar logs e histórico",[this]{ manutencao(false); });
+        auto atualizacoes = new Atualizacoes(this);
+        acao("Sobre e atualizações",[atualizacoes]{ atualizacoes->mostrar(); });
         connect(arvore,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *item,int){
             try { abrir(item->data(0,Qt::UserRole).toInt()); }
             catch (const QString &erro) { QMessageBox::warning(this,"Projeto",erro); }
@@ -1216,8 +1219,10 @@ public:
             statusBar()->showMessage(texto);
         });
         statusBar()->addPermanentWidget(resumoLogs);
+        statusBar()->addPermanentWidget(atualizacoes);
         statusBar()->addPermanentWidget(new QLabel("DevRunnerc " DEVRUNNER_VERSAO));
         carregar();
+        atualizacoes->consultar();
     }
 };
 

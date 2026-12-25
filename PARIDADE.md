@@ -11,7 +11,8 @@ A comparação inicial foi estática. Presente significa que há implementação
 1. Maven — testado e aceito pelo usuário.
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
-4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750 e abas em 41ec5c0. Configurações aceitas pelo usuário. Próximo item: atualizações.
+4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750, abas em 41ec5c0 e configurações em b1b487a.
+5. Atualizações — origem padrão waraujodev/devrunner-c. A versão 0.1.1 inclui consulta de versões estáveis. Para validar, abrir o portátil 0.1.0 com essa origem e conferir o aviso para baixar DevRunnerc-0.1.1-portable.exe. A versão 0.1.1 deve indicar que está atualizada enquanto for a mais recente. Próximo passo: concluir instalador por usuário e definir a atualização da edição instalada.
 
 ## Matriz funcional
 
@@ -32,7 +33,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
 | Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
 | Distribuição | Parcial | Portátil único disponível via gerar-portatil.bat. Validar o instalador por usuário. |
-| Atualizações | Ausente | Criar Sobre, consultar versão, baixar manualmente no portátil e atualizar a edição instalada. |
+| Atualizações | Parcial | Sobre, consulta manual e ao abrir, aviso na barra e download pelo navegador. O portátil exige o arquivo DevRunnerc-X.Y.Z-portable.exe na release estável. Pendente atualização automática da edição instalada. |
 
 ## Roteiro de aceite do npm
 

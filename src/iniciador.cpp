@@ -68,6 +68,7 @@ int WINAPI wWinMain(HINSTANCE modulo,HINSTANCE,PWSTR,int) {
             if (!recurso) break;
             extrair(modulo,recurso,descompressor,pasta);
         }
+        SetEnvironmentVariableW(L"DEVRUNNERC_PORTATIL",L"1");
         codigo = executar(pasta);
     } catch (const std::exception &) {
         MessageBoxW(nullptr,L"Não foi possível extrair ou iniciar o DevRunnerc. Confira o espaço e a permissão de acesso à pasta temporária.",
