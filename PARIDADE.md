@@ -12,7 +12,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
 4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750, abas em 41ec5c0 e configurações em b1b487a.
-5. Atualizações — origem padrão waraujodev/devrunner-c. A versão 0.1.1 inclui consulta de versões estáveis. Para validar, abrir o portátil 0.1.0 com essa origem e conferir o aviso para baixar DevRunnerc-0.1.1-portable.exe. A versão 0.1.1 deve indicar que está atualizada enquanto for a mais recente. Próximo passo: concluir instalador por usuário e definir a atualização da edição instalada.
+5. Distribuição — instalador por usuário gerado localmente. Validar em conta comum do Windows: instalar, iniciar pelo menu Iniciar, fechar, reinstalar, conferir dados e desinstalar. Confirmar a preservação de %APPDATA%\DevRunner-C e a remoção dos atalhos. A release pública v0.1.1 contém apenas o portátil. Próximo passo: atualização automática da edição instalada.
 
 ## Matriz funcional
 
@@ -32,8 +32,8 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
 | Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
-| Distribuição | Parcial | Portátil único disponível via gerar-portatil.bat. Validar o instalador por usuário. |
-| Atualizações | Parcial | Sobre, consulta manual e ao abrir, aviso na barra e download pelo navegador. O portátil exige o arquivo DevRunnerc-X.Y.Z-portable.exe na release estável. Pendente atualização automática da edição instalada. |
+| Distribuição | Implementado | gerar-instalador.bat gera portátil e instalador em out. Requer NSIS 3 no PATH ou em out/nsis. Instala em %LOCALAPPDATA%\Programs\DevRunnerc e registra a desinstalação em HKCU. |
+| Atualizações | Parcial | Sobre, consulta manual e ao abrir, aviso na barra e download pelo navegador. Cada edição procura seu pacote na release estável com o sufixo -portable.exe ou -setup.exe. Pendente atualização automática da edição instalada. |
 
 ## Roteiro de aceite do npm
 

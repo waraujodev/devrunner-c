@@ -18,10 +18,7 @@ install(TARGETS DevRunnerc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 qt_generate_deploy_app_script(TARGET DevRunnerc OUTPUT_SCRIPT deploy_script NO_COMPILER_RUNTIME)
 install(SCRIPT ${deploy_script})
 include(InstallRequiredSystemLibraries)
-set(CPACK_GENERATOR "ZIP;NSIS")
-set(CPACK_NSIS_INSTALL_ROOT "$LOCALAPPDATA")
-set(CPACK_NSIS_EXECUTABLES_DIRECTORY "${CMAKE_INSTALL_BINDIR}")
-set(CPACK_PACKAGE_EXECUTABLES DevRunnerc DevRunnerc)
+set(CPACK_GENERATOR "ZIP")
 include(CPack)
 
 add_executable(gerar_portatil EXCLUDE_FROM_ALL src/gerar_portatil.cpp)
@@ -40,5 +37,14 @@ add_custom_target(portable
     COMMAND ${CMAKE_COMMAND} --install "${CMAKE_CURRENT_BINARY_DIR}" --config $<CONFIG> --prefix "${pasta_portatil}"
     COMMAND gerar_portatil "$<TARGET_FILE:iniciador>" "${pasta_portatil}" "${exe_portatil}"
     DEPENDS DevRunnerc iniciador gerar_portatil
+    VERBATIM
+)
+
+set(exe_instalador "${CMAKE_CURRENT_SOURCE_DIR}/out/DevRunnerc-${PROJECT_VERSION}-setup.exe")
+add_custom_target(instalador
+    COMMAND ${CMAKE_COMMAND} "-DPASTA=${pasta_portatil}" "-DDESTINO=${exe_instalador}"
+            "-DVERSAO=${PROJECT_VERSION}" "-DRAIZ=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/installer/gerar.cmake"
+    DEPENDS portable
     VERBATIM
 )

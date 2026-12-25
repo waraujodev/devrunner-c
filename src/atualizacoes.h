@@ -47,19 +47,17 @@ class Atualizacoes : public QPushButton {
             estado->setText("Nenhuma versão mais recente disponível.");
             return;
         }
-        QString arquivo = "DevRunnerc-"+numero+"-portable.exe";
-        if (portatil) {
-            bool encontrado = false;
-            for (auto item : release["assets"].toArray())
-                if (item.toObject()["name"].toString()==arquivo) encontrado = true;
-            if (!encontrado) {
-                estado->setText("A versão "+numero+" ainda não contém o pacote "+arquivo+".");
-                return;
-            }
+        QString arquivo = "DevRunnerc-"+numero+(portatil ? "-portable.exe" : "-setup.exe");
+        bool encontrado = false;
+        for (auto item : release["assets"].toArray())
+            if (item.toObject()["name"].toString()==arquivo) encontrado = true;
+        if (!encontrado) {
+            estado->setText("A versão "+numero+" ainda não contém o pacote "+arquivo+".");
+            return;
         }
         pagina = QUrl("https://github.com/"+origem+"/releases/tag/"+tag);
         estado->setText(portatil ? "Baixe "+arquivo+" e feche o aplicativo antes de substituir o portátil."
-                                 : "Versão "+numero+" disponível. Abra a página para escolher o pacote.");
+                                 : "Baixe "+arquivo+" e feche o DevRunnerc antes de executar o instalador.");
         baixar->show();
         setText("Nova versão "+numero);
         show();

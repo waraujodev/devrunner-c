@@ -22,9 +22,12 @@ if not defined vsdir goto semvs
 call "%vsdir%\VC\Auxiliary\Build\vcvars64.bat" || goto falha
 if not "%nova%"=="%versao%" >versao.txt echo %nova%
 cmake --preset x64-release || goto falha
-cmake --build out/build/x64-release --target portable || goto falha
+set "alvo=portable"
+if /i "%~2"=="instalador" set "alvo=instalador"
+cmake --build out/build/x64-release --target %alvo% || goto falha
 echo.
 echo Arquivo gerado: "%CD%\out\DevRunnerc-%nova%-portable.exe"
+if "%alvo%"=="instalador" echo Arquivo gerado: "%CD%\out\DevRunnerc-%nova%-setup.exe"
 popd
 if "%~1"=="" pause
 exit /b 0
@@ -32,7 +35,7 @@ exit /b 0
 :semvs
 echo Instale o Visual Studio com MSVC x64 e ferramentas CMake para C++.
 :falha
-echo Falha ao gerar o DevRunnerc portatil.
+echo Falha ao gerar o pacote do DevRunnerc.
 popd
 if "%~1"=="" pause
 exit /b 1

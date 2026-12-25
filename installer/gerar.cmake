@@ -1,0 +1,23 @@
+find_program(MAKENSIS makensis HINTS "${RAIZ}/out/nsis" "C:/Program Files (x86)/NSIS" "C:/Program Files/NSIS")
+if(NOT MAKENSIS)
+    message(FATAL_ERROR "Instale o NSIS 3 ou coloque makensis.exe no PATH.")
+endif()
+
+# A desinstalação remove somente os arquivos fornecidos pelo pacote.
+file(GLOB_RECURSE arquivos LIST_DIRECTORIES true RELATIVE "${PASTA}" "${PASTA}/*")
+list(SORT arquivos ORDER DESCENDING)
+set(remocoes "")
+foreach(arquivo IN LISTS arquivos)
+    if(IS_DIRECTORY "${PASTA}/${arquivo}")
+        set(acao RMDir)
+    else()
+        set(acao Delete)
+    endif()
+    string(REPLACE "/" "\\" caminho "${arquivo}")
+    string(APPEND remocoes "${acao} \"$INSTDIR\\${caminho}\"\n")
+endforeach()
+file(WRITE "${PASTA}.nsh" "${remocoes}")
+file(TO_NATIVE_PATH "${PASTA}" origem)
+file(TO_NATIVE_PATH "${DESTINO}" saida)
+execute_process(COMMAND "${MAKENSIS}" /V2 /INPUTCHARSET UTF8 "/DPASTA=${origem}" "/DDESTINO=${saida}"
+    "/DVERSAO=${VERSAO}" "${RAIZ}/installer/devrunnerc.nsi" COMMAND_ERROR_IS_FATAL ANY)
