@@ -43,6 +43,28 @@ QJsonObject Banco::dados(int id) {
     return QJsonDocument::fromJson(q.value(0).toByteArray()).object();
 }
 
+int Banco::excluirHistorico(int projeto, qint64 execucao) {
+    auto registros = consultar("SELECT id,log FROM execucoes WHERE projeto=? AND estado!='RODANDO' AND (?=0 OR id=?)",
+                               {projeto,execucao,execucao});
+    QDir pasta(QDir(logs).filePath(QString::number(projeto)));
+    QMap<qint64,QString> arquivos;
+    while (registros.next()) {
+        arquivos.insert(registros.value(0).toLongLong(),registros.value(1).toString());
+    }
+    registros.finish();
+    for (auto it=arquivos.cbegin();it!=arquivos.cend();++it) {
+        QFileInfo arquivo(it.value());
+        if (arquivo.exists()) {
+            if (QFileInfo(pasta.absolutePath()).isSymLink() || arquivo.isSymLink() || arquivo.absolutePath()!=pasta.absolutePath() ||
+                arquivo.suffix()!="log" || !QFile::remove(arquivo.absoluteFilePath()))
+                throw QString("Não foi possível excluir o log: ")+arquivo.fileName();
+        }
+        consultar("DELETE FROM execucoes WHERE projeto=? AND id=? AND estado!='RODANDO'",
+                  {projeto,it.key()});
+    }
+    return int(arquivos.size());
+}
+
 void Banco::salvar(int id, const QJsonObject &obj) {
     consultar("UPDATE itens SET dados=? WHERE id=?", {QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)), id});
 }

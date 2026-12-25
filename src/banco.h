@@ -13,6 +13,7 @@ public:
     QJsonObject lerBackup(QString caminho);
     void restaurar(const QJsonObject &raiz);
     void limparLogs();
+    int excluirHistorico(int projeto, qint64 execucao = 0);
     QSqlQuery consultar(const QString &sql, const QVariantList &args = {});
     QJsonObject dados(int id);
     void salvar(int id, const QJsonObject &obj);

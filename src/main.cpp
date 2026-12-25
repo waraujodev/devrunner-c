@@ -105,6 +105,16 @@ static void validarArgumentos(QString texto) {
         throw QString("Use aspas para argumentos com caracteres especiais.");
 }
 
+class ListaHistorico : public QListWidget {
+    void mousePressEvent(QMouseEvent *evento) override {
+        if (evento->button()==Qt::LeftButton && currentRow()>0 && itemAt(evento->pos())==currentItem()) {
+            setCurrentRow(0);
+            return;
+        }
+        QListWidget::mousePressEvent(evento);
+    }
+};
+
 class Janela : public QMainWindow {
     Banco banco;
     QTreeWidget *arvore = new QTreeWidget;
@@ -473,9 +483,13 @@ class Janela : public QMainWindow {
         terminal->setLineWrapMode(QPlainTextEdit::NoWrap);
         terminal->setMaximumBlockCount(20000);
         terminal->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        auto historico = new QListWidget;
+        auto painelLogs = new QWidget;
+        auto listaLogs = new QVBoxLayout(painelLogs);
+        listaLogs->setContentsMargins(0,0,0,0);
+        auto historico = new ListaHistorico;
         historico->setWordWrap(true);
-        painel->addWidget(historico);
+        listaLogs->addWidget(historico);
+        painel->addWidget(painelLogs);
         painel->addStretch();
         area->addWidget(terminal);
         area->addWidget(lateral);
@@ -504,7 +518,7 @@ class Janela : public QMainWindow {
             lateral->show();
             titulo->setText(nome);
             comandos->setVisible(!logs);
-            historico->setVisible(logs);
+            painelLogs->setVisible(logs);
             extrasProjeto->setVisible(extras);
             iniciar->setVisible(!extras);
             opcoes->setVisible(!extras);
@@ -527,15 +541,16 @@ class Janela : public QMainWindow {
         auto atualizar = [=,this] {
             historico->clear();
             historico->addItem("Ao vivo");
-            historico->setCurrentRow(0);
-            auto q = banco.consultar("SELECT inicio,estado,comando,log,codigo FROM execucoes WHERE projeto=? ORDER BY id DESC",{id});
+            auto q = banco.consultar("SELECT inicio,estado,comando,log,codigo,id FROM execucoes WHERE projeto=? AND estado!='RODANDO' ORDER BY id DESC",{id});
             while (q.next()) {
                 auto item = new QListWidgetItem(q.value(0).toString()+" | "+q.value(1).toString()+" "+q.value(4).toString()+"\n"+q.value(2).toString(),historico);
                 item->setData(Qt::UserRole,q.value(3));
                 item->setData(Qt::UserRole+1,q.value(2));
                 item->setData(Qt::UserRole+2,q.value(1));
                 item->setData(Qt::UserRole+3,q.value(4));
+                item->setData(Qt::UserRole+4,q.value(5));
             }
+            historico->setCurrentRow(0);
         };
         atualizar();
         auto criarDocumento = [terminal] {
@@ -548,6 +563,32 @@ class Janela : public QMainWindow {
         aoVivo->setMaximumBlockCount(20000);
         terminal->setDocument(aoVivo);
         auto anterior = criarDocumento();
+        auto excluirLogs = [=,this](bool todos) {
+            auto item = historico->currentItem();
+            if (!todos && historico->currentRow()<=0) return;
+            auto execucao = todos ? 0LL : item->data(Qt::UserRole+4).toLongLong();
+            QString mensagem = todos
+                ? "Apagar o histórico e os logs deste projeto? A execução em andamento será mantida."
+                : "Apagar esta execução e seu log?\n\n"+item->text();
+            if (QMessageBox::question(this,todos ? "Limpar histórico" : "Excluir execução",mensagem,
+                                      QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes) return;
+            try {
+                int total = banco.excluirHistorico(id,execucao);
+                statusBar()->showMessage(QString("Execuções removidas: %1").arg(total),4000);
+            } catch (const QString &erro) {
+                atualizar();
+                throw erro;
+            }
+            atualizar();
+        };
+        auto excluir = botao(listaLogs,"Excluir execução",[=]{ excluirLogs(false); });
+        auto limpar = botao(listaLogs,"Limpar histórico",[=]{ excluirLogs(true); });
+        excluir->setEnabled(false);
+        limpar->setEnabled(historico->count()>1);
+        connect(historico,&QListWidget::currentRowChanged,pagina,[=](int indice){
+            excluir->setEnabled(indice>0);
+            limpar->setEnabled(historico->count()>1);
+        });
         connect(historico,&QListWidget::currentRowChanged,pagina,[=](int indice){
             if (indice <= 0) {
                 terminal->setDocument(aoVivo);
