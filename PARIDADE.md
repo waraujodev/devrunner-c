@@ -12,7 +12,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
 4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750, abas em 41ec5c0 e configurações em b1b487a.
-5. Distribuição — instalador por usuário gerado localmente. Validar em conta comum do Windows: instalar, iniciar pelo menu Iniciar, fechar, reinstalar, conferir dados e desinstalar. Confirmar a preservação de %APPDATA%\DevRunner-C e a remoção dos atalhos. A release pública v0.1.1 contém apenas o portátil. Próximo passo: atualização automática da edição instalada.
+5. Distribuição — instalador por usuário registrado em 0773a70. Validar instalação e desinstalação sem privilégios administrativos, preservando os dados. Atualizador compilado em pacote local 0.1.1. Para validar, instalar esse pacote e usar uma release estável superior com DevRunnerc-X.Y.Z-setup.exe e digest SHA-256 no GitHub oficial. Conferir aviso, cancelamento, bloqueio durante execução, abertura do instalador e reinício. A release pública 0.1.1 inclui apenas o portátil.
 
 ## Matriz funcional
 
@@ -33,7 +33,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
 | Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
 | Distribuição | Implementado | gerar-instalador.bat gera portátil e instalador em out. Requer NSIS 3 no PATH ou em out/nsis. Instala em %LOCALAPPDATA%\Programs\DevRunnerc e registra a desinstalação em HKCU. |
-| Atualizações | Parcial | Sobre, consulta manual e ao abrir, aviso na barra e download pelo navegador. Cada edição procura seu pacote na release estável com o sufixo -portable.exe ou -setup.exe. Pendente atualização automática da edição instalada. |
+| Atualizações | Parcial | Edição instalada registrada no Windows baixa o setup oficial e confere tamanho e SHA-256. O usuário confirma e conclui no instalador. Portátil e fontes alternativas usam o navegador. Pendente validação com duas versões reais. |
 
 ## Roteiro de aceite do npm
 

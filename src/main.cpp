@@ -1191,7 +1191,11 @@ public:
         });
         acao("Restaurar backup",[this]{ manutencao(true); });
         acao("Limpar logs e histórico",[this]{ manutencao(false); });
-        auto atualizacoes = new Atualizacoes(this);
+        auto atualizacoes = new Atualizacoes(this,[this]{
+            for (auto motor : motores)
+                if (motor->ativo()) return true;
+            return false;
+        });
         acao("Sobre e atualizações",[atualizacoes]{ atualizacoes->mostrar(); });
         connect(arvore,&QTreeWidget::itemClicked,this,[this](QTreeWidgetItem *item,int){
             try { abrir(item->data(0,Qt::UserRole).toInt()); }

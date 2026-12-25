@@ -46,6 +46,7 @@ Section "DevRunnerc"
     WriteRegStr HKCU "${CHAVE}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
     WriteRegDWORD HKCU "${CHAVE}" "NoModify" 1
     WriteRegDWORD HKCU "${CHAVE}" "NoRepair" 1
+    WriteRegStr HKCU "Software\DevRunnerc" "Instalacao" "$INSTDIR\bin\DevRunnerc.exe"
 SectionEnd
 
 Section "Uninstall"
@@ -56,4 +57,6 @@ Section "Uninstall"
     Delete "$INSTDIR\Desinstalar.exe"
     RMDir "$INSTDIR"
     DeleteRegKey HKCU "${CHAVE}"
+    DeleteRegValue HKCU "Software\DevRunnerc" "Instalacao"
+    DeleteRegKey /ifempty HKCU "Software\DevRunnerc"
 SectionEnd
