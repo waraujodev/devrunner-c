@@ -214,6 +214,21 @@ public:
     }
 };
 
+class PaginaProjeto : public QWidget {
+public:
+    QDir dir;
+    QComboBox *opcoes = new QComboBox(this);
+    QLineEdit *args = new QLineEdit(this);
+
+    void carregarScripts(const QString &script) {
+        opcoes->clear();
+        QFile pacote(dir.filePath("package.json"));
+        if (pacote.open(QIODevice::ReadOnly))
+            opcoes->addItems(QJsonDocument::fromJson(pacote.readAll()).object()["scripts"].toObject().keys());
+        opcoes->setCurrentText(script);
+    }
+};
+
 class Janela : public QMainWindow {
     Banco banco;
     ArvoreProjetos *arvore = new ArvoreProjetos;
@@ -597,7 +612,7 @@ class Janela : public QMainWindow {
             abas->setCurrentWidget(qobject_cast<QWidget*>(motores[id]->parent()));
             return;
         }
-        auto pagina = new QWidget;
+        auto pagina = new PaginaProjeto;
         pagina->setProperty("id",id);
         auto motor = new Processo(pagina);
         motores[id] = motor;
@@ -615,22 +630,19 @@ class Janela : public QMainWindow {
         auto linha = new QVBoxLayout(comandos);
         linha->setContentsMargins(0,0,0,0);
         painel->addWidget(comandos);
-        auto opcoes = new QComboBox;
-        auto args = new QLineEdit;
+        auto opcoes = pagina->opcoes;
+        auto args = pagina->args;
         args->setPlaceholderText("Argumentos");
         linha->addWidget(opcoes);
         linha->addWidget(args);
-        QDir dir(pasta(obj));
+        pagina->dir = QDir(pasta(obj));
         if (tipo == "BAT") {
             opcoes->addItem(obj["arquivoBat"].toString());
             args->setText(obj["argumentosBat"].toString());
         } else if (tipo == "JAVA") {
             opcoes->addItem("spring-boot:run");
         } else {
-            QFile pacote(dir.filePath("package.json"));
-            if (pacote.open(QIODevice::ReadOnly))
-                opcoes->addItems(QJsonDocument::fromJson(pacote.readAll()).object()["scripts"].toObject().keys());
-            opcoes->setCurrentText(obj["npmScript"].toString());
+            pagina->carregarScripts(obj["npmScript"].toString());
             args->setPlaceholderText("Porta do script npm (opcional)");
             args->setText(obj["npmScriptPorta"].toString());
         }
@@ -692,6 +704,10 @@ class Janela : public QMainWindow {
         if (tipo=="JAVA") ferramenta("Maven",0xeab3,true);
         if (tipo=="ANGULAR") ferramenta("npm",0xeb29,true);
         ferramenta("Histórico",0xea82);
+        ferramentas->addAction(icone(0xeb51),"Configurações do projeto",pagina,[this,id]{
+            try { preferencias(id); }
+            catch (const QString &erro) { QMessageBox::warning(this,"Configurações do projeto",erro); }
+        });
         lateral->hide();
         abrirPainel(iniciarNpm ? "npm" : "Ações",iniciarNpm);
         grupo->actions().at(iniciarNpm ? 1 : 0)->setChecked(true);
@@ -756,7 +772,7 @@ class Janela : public QMainWindow {
             QFile log(item->data(Qt::UserRole).toString());
             anterior->clear();
             Terminal leitor;
-            leitor.escrever(anterior,cabecalhoLog(item->data(Qt::UserRole+1).toString(),dir.path()));
+            leitor.escrever(anterior,cabecalhoLog(item->data(Qt::UserRole+1).toString(),pagina->dir.path()));
             leitor.escrever(anterior,log.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(log.readAll()) : "Log indisponível.");
             Terminal().escrever(anterior,resultadoLog(item->data(Qt::UserRole+2).toString(),item->data(Qt::UserRole+3)));
             terminal->setDocument(anterior);
@@ -768,6 +784,7 @@ class Janela : public QMainWindow {
         });
         auto pendentes = std::make_shared<QStringList>();
         auto iniciarComando = [=,this](QString comando, QString jdk, bool coresSpring) {
+            const auto &dir = pagina->dir;
             if (motor->ativo()) throw QString("Já existe uma execução neste projeto.");
             if (!dir.exists()) throw QString("Pasta indisponível.");
             QString sub = banco.logs+"/"+QString::number(id);
@@ -789,7 +806,7 @@ class Janela : public QMainWindow {
         auto proximo = [=] {
             auto comando = pendentes->takeFirst();
             if (comando.isEmpty()) {
-                auto pastas = pastasDist(dir);
+                auto pastas = pastasDist(pagina->dir);
                 if (pastas.size()!=1)
                     throw QString("O build precisa gerar uma única pasta com index.html em dist. Execute Serve separadamente para escolher a pasta.");
                 comando = comandoNpm("SERVE",obj,pastas.first());
@@ -805,7 +822,7 @@ class Janela : public QMainWindow {
                                 {codigo,estado,motor->property("execucao")});
                 atualizar();
                 if (abas->currentWidget()==pagina)
-                    statusBar()->showMessage(abas->tabText(abas->currentIndex())+" | "+dir.path()+" | "+estado+" | "+motor->property("comando").toString());
+                    statusBar()->showMessage(abas->tabText(abas->currentIndex())+" | "+pagina->dir.path()+" | "+estado+" | "+motor->property("comando").toString());
                 if (!pendentes->isEmpty()) proximo();
             } catch (const QString &erro) {
                 pendentes->clear();
@@ -813,6 +830,7 @@ class Janela : public QMainWindow {
             }
         });
         auto executar = [=,this](QString opcao, bool painelNpm = false) {
+            const auto &dir = pagina->dir;
             if (motor->ativo()) throw QString("Já existe uma execução neste projeto.");
             if (!dir.exists()) throw QString("Pasta indisponível.");
             auto dados = banco.dados(id);
@@ -911,7 +929,7 @@ class Janela : public QMainWindow {
         botao(linha,"Parar",[motor]{ motor->parar(); });
         botao(linha,"Limpar tela",[terminal]{ terminal->clear(); });
         int indice = abas->addTab(pagina,iconeProjeto(tipo),obj["nome"].toString());
-        abas->setTabToolTip(indice,dir.absolutePath());
+        abas->setTabToolTip(indice,pagina->dir.absolutePath());
         auto fechar = new QToolButton;
         fechar->setObjectName("fecharAba");
         fechar->setIcon(icone(0xea76));
@@ -930,23 +948,62 @@ class Janela : public QMainWindow {
 
     void preferencias(int id) {
         auto obj = id ? banco.dados(id) : banco.configuracao();
-        if (id && (!obj.contains("tipo") || motores.contains(id))) throw QString("Selecione um projeto com a aba fechada.");
+        if (id && !obj.contains("tipo")) throw QString("Selecione um projeto.");
+        auto motor = motores.value(id);
+        auto pagina = motor ? static_cast<PaginaProjeto*>(motor->parent()) : nullptr;
+        auto tipo = obj["tipo"].toString();
+        auto padroes = id ? banco.configuracao() : QJsonObject{};
         QDialog dialogo(this);
         dialogo.setWindowTitle(id ? obj["nome"].toString() : "Configurações gerais");
-        dialogo.resize(540,300);
+        dialogo.resize(620,300);
         auto form = new QFormLayout(&dialogo);
         QMap<QString,QLineEdit*> campos;
         QMap<QString,QCheckBox*> marcas;
         auto texto = [&](QString chave, QString titulo) {
             campos[chave] = new QLineEdit(obj[chave].toString());
-            form->addRow(titulo,campos[chave]);
+            auto campo = campos[chave];
+            if (id && tipo=="JAVA" && chave!="nome" && chave!="pasta") {
+                QString global = chave=="jdk" || chave=="javaOpts" ? chave+"Padrao" : chave;
+                auto padrao = padroes[global].toString().trimmed();
+                campo->setPlaceholderText(padrao.isEmpty() ? "Usar padrão do ambiente" : "Padrão geral: "+padrao);
+            }
+            bool xml = chave=="settingsXml";
+            if (!xml && chave!="jdk" && chave!="jdkPadrao" && chave!="pastaMaven" && chave!="pasta") {
+                form->addRow(titulo,campo);
+                return;
+            }
+            auto linha = new QHBoxLayout;
+            linha->addWidget(campo);
+            auto procurar = new QToolButton;
+            procurar->setIcon(icone(xml ? 0xea7b : 0xeaf7));
+            procurar->setToolTip("Selecionar "+titulo);
+            procurar->setAccessibleName(procurar->toolTip());
+            if (chave=="pasta" && motor && motor->ativo()) procurar->setEnabled(false);
+            linha->addWidget(procurar);
+            form->addRow(titulo,linha);
+            connect(procurar,&QToolButton::clicked,&dialogo,[=,&dialogo] {
+                auto inicio = campo->text().trimmed();
+                auto escolhido = xml ? QFileDialog::getOpenFileName(&dialogo,"Selecionar settings.xml",inicio,"XML (*.xml)")
+                                     : QFileDialog::getExistingDirectory(&dialogo,titulo,inicio);
+                if (!escolhido.isEmpty()) campo->setText(QDir::toNativeSeparators(escolhido));
+            });
         };
         auto marca = [&](QString chave, QString titulo) {
             marcas[chave] = new QCheckBox(titulo);
-            marcas[chave]->setChecked(obj[chave].toBool());
+            marcas[chave]->setChecked(obj[chave].toBool(chave=="logsNaBarraStatus"));
             form->addRow(marcas[chave]);
         };
-        if (!id || obj["tipo"].toString()=="JAVA") {
+        if (id) {
+            texto("nome","Nome");
+            if (tipo!="BAT") {
+                texto("pasta","Pasta do projeto");
+                if (motor && motor->ativo()) {
+                    campos["pasta"]->setReadOnly(true);
+                    form->addRow(new QLabel("Pare a execução para alterar a pasta do projeto."));
+                }
+            }
+        }
+        if (!id || tipo=="JAVA") {
             texto(id?"jdk":"jdkPadrao","Pasta do JDK");
             texto("pastaMaven","Pasta do Maven");
             texto("settingsXml","settings.xml");
@@ -961,18 +1018,57 @@ class Janela : public QMainWindow {
         form->addRow(&botoes);
         connect(&botoes,&QDialogButtonBox::accepted,&dialogo,&QDialog::accept);
         connect(&botoes,&QDialogButtonBox::rejected,&dialogo,&QDialog::reject);
-        if (!dialogo.exec()) return;
-        for (auto it=campos.begin();it!=campos.end();++it) {
-            auto valor = it.value()->text().trimmed();
-            if (!valor.isEmpty() && (it.key()=="servePort" || it.key()=="installMaxsockets") &&
-                (valor.toInt()<1 || valor.toInt()>(it.key()=="servePort"?65535:1000))) throw QString("Valor fora da faixa.");
-            if (it.key().endsWith("Opts") || it.key()=="argumentosBat") validarArgumentos(valor);
-            obj[it.key()] = valor;
+        bool mudouPasta = false;
+        while (true) {
+            if (dialogo.exec()!=QDialog::Accepted) return;
+            try {
+                mudouPasta = false;
+                obj = id ? banco.dados(id) : banco.configuracao();
+                for (auto it=campos.begin();it!=campos.end();++it) {
+                    auto valor = it.value()->text().trimmed();
+                    if (it.key()=="nome" && valor.isEmpty()) throw QString("Informe o nome do projeto.");
+                    if (it.key()=="pasta" && valor!=pasta(obj)) {
+                        if (motor && motor->ativo()) throw QString("Pare a execução antes de alterar a pasta.");
+                        QDir diretorio(valor);
+                        QString manifesto = tipo=="JAVA" ? "pom.xml" : "package.json";
+                        if (!QDir::isAbsolutePath(valor) || !QFileInfo(diretorio.filePath(manifesto)).isFile())
+                            throw QString("Selecione uma pasta que contenha ")+manifesto;
+                        valor = QDir::toNativeSeparators(diretorio.absolutePath());
+                        auto repetido = banco.consultar("SELECT id FROM itens WHERE id<>? AND lower(json_extract(dados,'$.pasta'))=lower(?) AND json_extract(dados,'$.tipo') IN ('JAVA','ANGULAR')",{id,valor});
+                        if (repetido.next()) throw QString("Já existe um projeto nessa pasta.");
+                        mudouPasta = valor!=pasta(obj);
+                    }
+                    if (it.key().endsWith("Opts") || it.key()=="javaOptsPadrao" || it.key()=="argumentosBat")
+                        validarArgumentos(valor);
+                    obj[it.key()] = valor;
+                }
+                for (auto it=marcas.begin();it!=marcas.end();++it) obj[it.key()] = it.value()->isChecked();
+                if (id) banco.salvar(id,obj);
+                else banco.configurar(obj);
+                break;
+            } catch (const QString &erro) {
+                QMessageBox::warning(this,"Configurações",erro);
+            }
         }
-        for (auto it=marcas.begin();it!=marcas.end();++it) obj[it.key()] = it.value()->isChecked();
-        if (id) banco.salvar(id,obj);
-        else {
-            banco.configurar(obj);
+        if (id) {
+            carregar();
+            if (!pagina) return;
+            auto indice = abas->indexOf(pagina);
+            auto nome = obj["nome"].toString();
+            abas->setTabText(indice,nome);
+            if (mudouPasta) {
+                pagina->dir = QDir(pasta(obj));
+                abas->setTabToolTip(indice,pagina->dir.absolutePath());
+                if (tipo=="ANGULAR") pagina->carregarScripts(pagina->opcoes->currentText());
+            }
+            if (tipo=="BAT") pagina->args->setText(obj["argumentosBat"].toString());
+            if (pagina==abas->currentWidget()) {
+                setWindowTitle("DevRunnerc — "+nome);
+                auto resumo = nome+" | "+pasta(obj);
+                if (motor->ativo()) resumo += " | "+motor->property("comando").toString();
+                statusBar()->showMessage(resumo);
+            }
+        } else {
             atualizarResumoLogs();
         }
     }

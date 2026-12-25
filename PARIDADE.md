@@ -11,7 +11,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 1. Maven — testado e aceito pelo usuário.
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
-4. Navegação — barra de status registrada em 8c416d6 e coleções em 8310750. Abas aceitas pelo usuário. Próximo item: configurações.
+4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750 e abas em 41ec5c0. Configurações aceitas pelo usuário. Próximo item: atualizações.
 
 ## Matriz funcional
 
@@ -29,7 +29,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Terminal | Parcial | Cores ANSI disponíveis. Comparar retorno de carro, progresso e comandos de cursor com o terminal do Electron. |
 | Histórico | Aceito | Exclusão individual e limpeza por projeto com confirmação, preservação de execuções ativas e segundo clique para voltar ao vivo. |
 | Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
-| Configurações | Parcial | Permitir editar com a aba aberta e selecionar pastas e settings.xml por diálogo. Preservar prioridade projeto, padrões gerais e ambiente. |
+| Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
 | Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
 | Distribuição | Parcial | Portátil único disponível via gerar-portatil.bat. Validar o instalador por usuário. |
 | Atualizações | Ausente | Criar Sobre, consultar versão, baixar manualmente no portátil e atualizar a edição instalada. |
