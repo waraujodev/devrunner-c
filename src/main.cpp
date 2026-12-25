@@ -162,10 +162,62 @@ protected:
     }
 };
 
+class AbasProjetos : public QTabWidget {
+    QPointer<QWidget> pressionada;
+
+    bool eventFilter(QObject *objeto, QEvent *evento) override {
+        if (objeto==tabBar() && (evento->type()==QEvent::MouseButtonPress ||
+                                 evento->type()==QEvent::MouseButtonRelease)) {
+            auto mouse = static_cast<QMouseEvent*>(evento);
+            if (mouse->button()==Qt::MiddleButton) {
+                int indice = tabBar()->tabAt(mouse->position().toPoint());
+                if (evento->type()==QEvent::MouseButtonPress) {
+                    pressionada = widget(indice);
+                } else {
+                    bool fechar = pressionada && pressionada==widget(indice);
+                    pressionada.clear();
+                    if (fechar) emit tabCloseRequested(indice);
+                }
+                return true;
+            }
+        }
+        return QTabWidget::eventFilter(objeto,evento);
+    }
+
+public:
+    AbasProjetos() {
+        setMovable(true);
+        setUsesScrollButtons(true);
+        tabBar()->installEventFilter(this);
+        auto lista = new QToolButton;
+        lista->setIcon(icone(0xeab4));
+        lista->setToolTip("Abas abertas");
+        lista->setAccessibleName("Abas abertas");
+        lista->setPopupMode(QToolButton::InstantPopup);
+        auto menu = new QMenu(lista);
+        lista->setMenu(menu);
+        setCornerWidget(lista,Qt::TopRightCorner);
+        connect(menu,&QMenu::aboutToShow,this,[this,menu] {
+            menu->clear();
+            for (int i=0;i<count();++i) {
+                auto pagina = widget(i);
+                auto acao = menu->addAction(tabIcon(i),tabText(i).replace("&","&&"),pagina,
+                                            [this,pagina]{ setCurrentWidget(pagina); });
+                acao->setCheckable(true);
+                acao->setChecked(i==currentIndex());
+                acao->setToolTip(tabToolTip(i));
+            }
+        });
+        menu->setToolTipsVisible(true);
+        lista->hide();
+        connect(this,&QTabWidget::currentChanged,this,[lista](int indice){ lista->setVisible(indice>=0); });
+    }
+};
+
 class Janela : public QMainWindow {
     Banco banco;
     ArvoreProjetos *arvore = new ArvoreProjetos;
-    QTabWidget *abas = new QTabWidget;
+    AbasProjetos *abas = new AbasProjetos;
     QMap<int, Processo*> motores;
     QLabel *resumoLogs = new QLabel;
 
@@ -859,6 +911,7 @@ class Janela : public QMainWindow {
         botao(linha,"Parar",[motor]{ motor->parar(); });
         botao(linha,"Limpar tela",[terminal]{ terminal->clear(); });
         int indice = abas->addTab(pagina,iconeProjeto(tipo),obj["nome"].toString());
+        abas->setTabToolTip(indice,dir.absolutePath());
         auto fechar = new QToolButton;
         fechar->setObjectName("fecharAba");
         fechar->setIcon(icone(0xea76));
