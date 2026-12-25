@@ -10,7 +10,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 
 1. Maven — testado e aceito pelo usuário.
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
-3. Histórico — aceito pelo usuário. Próximo passo: completar o resumo na barra de status.
+3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
 4. Navegação e configurações — seguir a matriz. Deixar atualização e distribuição para depois dos fluxos locais.
 
 ## Matriz funcional
@@ -28,7 +28,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Processos | Presente | Uma execução por projeto, paralelismo entre projetos, parada dos filhos e confirmação ao fechar aba ou aplicativo. |
 | Terminal | Parcial | Cores ANSI disponíveis. Comparar retorno de carro, progresso e comandos de cursor com o terminal do Electron. |
 | Histórico | Aceito | Exclusão individual e limpeza por projeto com confirmação, preservação de execuções ativas e segundo clique para voltar ao vivo. |
-| Barra de status | Parcial | Mostrar contagem e tamanho conforme logsNaBarraStatus. Alertar acima de 500 execuções ou 200 MB por projeto. |
+| Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
 | Configurações | Parcial | Permitir editar com a aba aberta e selecionar pastas e settings.xml por diálogo. Preservar prioridade projeto, padrões gerais e ambiente. |
 | Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
 | Distribuição | Parcial | Portátil único disponível via gerar-portatil.bat. Validar o instalador por usuário. |

@@ -120,6 +120,46 @@ class Janela : public QMainWindow {
     QTreeWidget *arvore = new QTreeWidget;
     QTabWidget *abas = new QTabWidget;
     QMap<int, Processo*> motores;
+    QLabel *resumoLogs = new QLabel;
+
+    void atualizarResumoLogs() {
+        resumoLogs->hide();
+        auto pagina = abas->currentWidget();
+        if (!pagina) return;
+        auto historico = pagina->findChild<QListWidget*>("historico");
+        if (!historico) return;
+        try {
+            if (!banco.configuracao()["logsNaBarraStatus"].toBool(true)) return;
+        } catch (const QString &erro) {
+            statusBar()->showMessage(erro,5000);
+            return;
+        }
+
+        // A primeira linha representa o terminal ao vivo.
+        const int quantidade = historico->count()-1;
+        qint64 bytes = 0;
+        for (int i=1;i<historico->count();++i)
+            bytes += QFileInfo(historico->item(i)->data(Qt::UserRole).toString()).size();
+
+        const bool excedido = quantidade>500 || bytes>200LL*1024*1024;
+        const QStringList unidades{"B","KB","MB","GB","TB"};
+        double tamanho = double(bytes);
+        int unidade = 0;
+        while (tamanho>=1024 && unidade<unidades.size()-1) {
+            tamanho /= 1024;
+            ++unidade;
+        }
+        QLocale pt(QLocale::Portuguese,QLocale::Brazil);
+        auto valor = pt.toString(tamanho,'f',unidade && tamanho<100 ? 1 : 0);
+        if (valor.endsWith(",0")) valor.chop(2);
+        auto espaco = valor+" "+unidades.at(unidade);
+        auto numero = pt.toString(quantidade);
+        resumoLogs->setText((excedido ? QString("⚠ ") : QString())+numero+" · "+espaco);
+        resumoLogs->setStyleSheet(excedido ? "color: #f2c55c;" : "");
+        resumoLogs->setToolTip("Logs do projeto: "+numero+(quantidade==1 ? " execução" : " execuções")+
+                               " · "+espaco+(excedido ? " (considere limpar o histórico)" : ""));
+        resumoLogs->show();
+    }
 
     QPushButton *botao(QBoxLayout *layout, QString nome, std::function<void()> acao) {
         auto *b = new QPushButton(nome);
@@ -487,6 +527,7 @@ class Janela : public QMainWindow {
         auto listaLogs = new QVBoxLayout(painelLogs);
         listaLogs->setContentsMargins(0,0,0,0);
         auto historico = new ListaHistorico;
+        historico->setObjectName("historico");
         historico->setWordWrap(true);
         listaLogs->addWidget(historico);
         painel->addWidget(painelLogs);
@@ -551,6 +592,7 @@ class Janela : public QMainWindow {
                 item->setData(Qt::UserRole+4,q.value(5));
             }
             historico->setCurrentRow(0);
+            if (abas->currentWidget()==pagina) atualizarResumoLogs();
         };
         atualizar();
         auto criarDocumento = [terminal] {
@@ -812,7 +854,10 @@ class Janela : public QMainWindow {
         }
         for (auto it=marcas.begin();it!=marcas.end();++it) obj[it.key()] = it.value()->isChecked();
         if (id) banco.salvar(id,obj);
-        else banco.configurar(obj);
+        else {
+            banco.configurar(obj);
+            atualizarResumoLogs();
+        }
     }
 
     void manutencao(bool restaurar) {
@@ -934,6 +979,7 @@ public:
             pagina->deleteLater();
         });
         connect(abas,&QTabWidget::currentChanged,this,[this](int i){
+            atualizarResumoLogs();
             if (i<0) { setWindowTitle("DevRunnerc"); statusBar()->clearMessage(); return; }
             auto id = abas->widget(i)->property("id").toInt();
             setWindowTitle("DevRunnerc — "+abas->tabText(i));
@@ -942,6 +988,7 @@ public:
             if (motor && motor->ativo()) texto += " | "+motor->property("comando").toString();
             statusBar()->showMessage(texto);
         });
+        statusBar()->addPermanentWidget(resumoLogs);
         statusBar()->addPermanentWidget(new QLabel("DevRunnerc " DEVRUNNER_VERSAO));
         carregar();
     }
