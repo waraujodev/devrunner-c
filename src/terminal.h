@@ -1,11 +1,14 @@
 #pragma once
 #include <QTextDocument>
 #include <QTextCursor>
+#include <QTextBlock>
 #include <QStringList>
 
 class Terminal {
     QTextCharFormat formato;
     QString pendente;
+    QTextCursor cursor;
+    int coluna = 0;
     bool intenso = false;
     int frente = -1;
 
@@ -27,7 +30,7 @@ class Terminal {
     void ajustar(QString parametros) {
         const auto valores = parametros.split(';');
         for (int i=0;i<valores.size();++i) {
-            bool valido;
+            bool valido = true;
             int n = valores[i].isEmpty() ? 0 : valores[i].toInt(&valido);
             if (!valores[i].isEmpty() && !valido) continue;
             if (n==0) {
@@ -65,34 +68,117 @@ class Terminal {
         }
     }
 
+    void posicionar(QTextBlock linha, int destino) {
+        coluna = qBound(0,destino,32767);
+        cursor.setPosition(linha.position()+qMin(coluna,linha.length()-1));
+    }
+
+    void imprimir(QStringView trecho) {
+        if (trecho.isEmpty()) return;
+        int restante = cursor.block().length()-1;
+        if (coluna>restante) cursor.insertText(QString(coluna-restante,' '),formato);
+        if (coluna<restante)
+            cursor.setPosition(cursor.position()+qMin(int(trecho.size()),restante-coluna),QTextCursor::KeepAnchor);
+        cursor.insertText(trecho.toString(),formato);
+        coluna = cursor.positionInBlock();
+    }
+
+    void controle(QChar codigo, const QString &parametros) {
+        if (codigo=='m') {
+            ajustar(parametros);
+            return;
+        }
+        if (parametros.startsWith('?')) return;
+        int valor = parametros.section(';',0,0).toInt();
+        int passos = qBound(1,valor,32767);
+        auto linha = cursor.block();
+        if (codigo=='A' || codigo=='B' || codigo=='E' || codigo=='F') {
+            auto doc = cursor.document();
+            int sentido = (codigo=='A' || codigo=='F') ? -1 : 1;
+            int indice = qBound(0,linha.blockNumber()+sentido*passos,doc->blockCount()-1);
+            posicionar(doc->findBlockByNumber(indice),codigo=='E' || codigo=='F' ? 0 : coluna);
+        } else if (codigo=='C') posicionar(linha,coluna+passos);
+        else if (codigo=='D') posicionar(linha,coluna-passos);
+        else if (codigo=='G') posicionar(linha,passos-1);
+        else if (codigo=='K') {
+            if (valor==0 || valor==2) {
+                if (valor==2) cursor.movePosition(QTextCursor::StartOfBlock);
+                cursor.movePosition(QTextCursor::EndOfBlock,QTextCursor::KeepAnchor);
+                cursor.removeSelectedText();
+            } else if (valor==1) {
+                int apagar = qMin(coluna+1,linha.length()-1);
+                cursor.setPosition(linha.position());
+                cursor.setPosition(linha.position()+apagar,QTextCursor::KeepAnchor);
+                cursor.insertText(QString(apagar,' '),formato);
+                posicionar(linha,coluna);
+            }
+        } else if (codigo=='J' && (valor==2 || valor==3)) {
+            cursor.select(QTextCursor::Document);
+            cursor.removeSelectedText();
+            coluna = 0;
+        } else if (codigo=='J' && valor==0) {
+            cursor.movePosition(QTextCursor::End,QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+        }
+    }
+
 public:
     void escrever(QTextDocument *documento, QString texto) {
         texto.prepend(pendente);
         pendente.clear();
-        QTextCursor cursor(documento);
-        cursor.movePosition(QTextCursor::End);
+        if (cursor.isNull() || cursor.document()!=documento) {
+            cursor = QTextCursor(documento);
+            cursor.movePosition(QTextCursor::End);
+            coluna = cursor.positionInBlock();
+        }
         cursor.beginEditBlock();
         int inicio = 0;
         while (inicio<texto.size()) {
-            int esc = texto.indexOf(QChar(27),inicio);
-            if (esc<0) {
-                cursor.insertText(texto.mid(inicio),formato);
-                break;
+            int esc = inicio;
+            while (esc<texto.size() && texto[esc].unicode()>=32) ++esc;
+            imprimir(QStringView(texto).mid(inicio,esc-inicio));
+            if (esc==texto.size()) break;
+            auto caractere = texto[esc];
+            inicio = esc+1;
+            if (caractere=='\r') posicionar(cursor.block(),0);
+            else if (caractere=='\b') posicionar(cursor.block(),coluna-1);
+            else if (caractere=='\t') posicionar(cursor.block(),coluna+8-coluna%8);
+            else if (caractere=='\n') {
+                if (cursor.block().next().isValid()) posicionar(cursor.block().next(),0);
+                else {
+                    cursor.movePosition(QTextCursor::EndOfBlock);
+                    cursor.insertBlock();
+                    coluna = 0;
+                }
             }
-            cursor.insertText(texto.mid(inicio,esc-inicio),formato);
+            if (caractere.unicode()!=27) continue;
             if (esc+1==texto.size()) {
                 pendente = texto.mid(esc);
                 break;
             }
-            inicio = esc+1;
-            if (texto[inicio]!='[') continue;
+            if (texto[inicio]==']') {
+                // Título da janela e links OSC terminam com BEL ou ESC seguido de barra invertida.
+                ++inicio;
+                while (inicio<texto.size() && texto[inicio].unicode()!=7 &&
+                       !(texto[inicio].unicode()==27 && inicio+1<texto.size() && texto[inicio+1]=='\\')) ++inicio;
+                if (inicio==texto.size()) {
+                    if (inicio-esc<4096) pendente = texto.mid(esc);
+                    break;
+                }
+                inicio += texto[inicio].unicode()==7 ? 1 : 2;
+                continue;
+            }
+            if (texto[inicio]!='[') {
+                ++inicio;
+                continue;
+            }
             int fim = ++inicio;
             while (fim<texto.size() && texto[fim].unicode()>=32 && texto[fim].unicode()<64) ++fim;
             if (fim==texto.size()) {
                 if (fim-esc<256) pendente = texto.mid(esc);
                 break;
             }
-            if (texto[fim]=='m') ajustar(texto.mid(inicio,fim-inicio));
+            controle(texto[fim],texto.mid(inicio,fim-inicio));
             inicio = fim+1;
         }
         cursor.endEditBlock();

@@ -928,7 +928,10 @@ class Janela : public QMainWindow {
             configurarNpm(extrasProjeto,id,obj,motor,[executar](QString acao){ executar(acao,true); });
         }
         botao(linha,"Parar",[motor]{ motor->parar(); });
-        botao(linha,"Limpar tela",[terminal]{ terminal->clear(); });
+        botao(linha,"Limpar tela",[terminal,aoVivo,cores]{
+            if (terminal->document()==aoVivo) *cores = Terminal();
+            terminal->clear();
+        });
         int indice = abas->addTab(pagina,iconeProjeto(tipo),obj["nome"].toString());
         abas->setTabToolTip(indice,pagina->dir.absolutePath());
         auto fechar = new QToolButton;

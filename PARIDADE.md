@@ -9,7 +9,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 ## Ponto de retomada
 
 1. Maven — testado e aceito pelo usuário.
-2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
+2. npm — testado e aceito pelo usuário. Aviso C4701 corrigido em src/terminal.h.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
 4. Navegação — barra de status registrada em 8c416d6, coleções em 8310750, abas em 41ec5c0 e configurações em b1b487a.
 5. Distribuição — instalador por usuário registrado em 0773a70. Validar instalação e desinstalação sem privilégios administrativos, preservando os dados. Atualizador compilado em pacote local 0.1.1. Para validar, instalar esse pacote e usar uma release estável superior com DevRunnerc-X.Y.Z-setup.exe e digest SHA-256 no GitHub oficial. Conferir aviso, cancelamento, bloqueio durante execução, abertura do instalador e reinício. A release pública 0.1.1 inclui apenas o portátil.
@@ -27,7 +27,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Etapas npm | Aceito | Seleção e persistência das etapas, maxsockets e porta no painel, versão opcional do serve global. |
 | BAT | Presente | Selecionar arquivo e informar argumentos com espaços entre aspas. |
 | Processos | Presente | Uma execução por projeto, paralelismo entre projetos, parada dos filhos e confirmação ao fechar aba ou aplicativo. |
-| Terminal | Parcial | Cores ANSI disponíveis. Comparar retorno de carro, progresso e comandos de cursor com o terminal do Electron. |
+| Terminal | Parcial | Aceitos retorno de carro, retrocesso, movimentação relativa e limpeza ANSI. Pendente posicionamento absoluto do cursor e limpeza da tela. |
 | Histórico | Aceito | Exclusão individual e limpeza por projeto com confirmação, preservação de execuções ativas e segundo clique para voltar ao vivo. |
 | Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
