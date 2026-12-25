@@ -9,6 +9,10 @@ class Terminal {
     QString pendente;
     QTextCursor cursor;
     int coluna = 0;
+    int linhas = 1;
+    int topo = 0;
+    int linhaSalva = 0;
+    int colunaSalva = 0;
     bool intenso = false;
     int frente = -1;
 
@@ -83,6 +87,41 @@ class Terminal {
         coluna = cursor.positionInBlock();
     }
 
+    void moverParaLinha(int indice, int destino) {
+        indice = qBound(topo,indice,topo+linhas-1);
+        auto doc = cursor.document();
+        if (indice>=doc->blockCount()) {
+            cursor.movePosition(QTextCursor::End);
+            int faltam = indice-doc->blockCount()+1;
+            for (int i=0;i<faltam;++i) cursor.insertBlock();
+        }
+        posicionar(doc->findBlockByNumber(indice),destino);
+    }
+
+    void apagarTela(int modo) {
+        auto doc = cursor.document();
+        int linha = cursor.blockNumber();
+        if (modo==3) {
+            if (!topo) return;
+            cursor.setPosition(0);
+            cursor.setPosition(doc->findBlockByNumber(topo).position(),QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+            linha -= topo;
+            topo = 0;
+        } else if (modo==1 || modo==2) {
+            cursor.setPosition(doc->findBlockByNumber(topo).position());
+            if (modo==2) cursor.movePosition(QTextCursor::End,QTextCursor::KeepAnchor);
+            else cursor.setPosition(doc->findBlockByNumber(linha).position(),QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+            for (int i=topo;i<linha;++i) cursor.insertBlock();
+        } else if (modo==0) {
+            cursor.movePosition(QTextCursor::End,QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+        } else return;
+        posicionar(doc->findBlockByNumber(linha),coluna);
+        if (modo==1) controle('K',"1");
+    }
+
     void controle(QChar codigo, const QString &parametros) {
         if (codigo=='m') {
             ajustar(parametros);
@@ -92,11 +131,17 @@ class Terminal {
         int valor = parametros.section(';',0,0).toInt();
         int passos = qBound(1,valor,32767);
         auto linha = cursor.block();
-        if (codigo=='A' || codigo=='B' || codigo=='E' || codigo=='F') {
-            auto doc = cursor.document();
+        if (codigo=='H' || codigo=='f' || codigo=='d') {
+            int x = qBound(1,parametros.section(';',1,1).toInt(),32768)-1;
+            moverParaLinha(topo+passos-1,codigo=='d' ? coluna : x);
+        } else if (codigo=='s') {
+            linhaSalva = linha.blockNumber()-topo;
+            colunaSalva = coluna;
+        } else if (codigo=='u') {
+            moverParaLinha(topo+linhaSalva,colunaSalva);
+        } else if (codigo=='A' || codigo=='B' || codigo=='E' || codigo=='F') {
             int sentido = (codigo=='A' || codigo=='F') ? -1 : 1;
-            int indice = qBound(0,linha.blockNumber()+sentido*passos,doc->blockCount()-1);
-            posicionar(doc->findBlockByNumber(indice),codigo=='E' || codigo=='F' ? 0 : coluna);
+            moverParaLinha(linha.blockNumber()+sentido*passos,codigo=='E' || codigo=='F' ? 0 : coluna);
         } else if (codigo=='C') posicionar(linha,coluna+passos);
         else if (codigo=='D') posicionar(linha,coluna-passos);
         else if (codigo=='G') posicionar(linha,passos-1);
@@ -112,18 +157,13 @@ class Terminal {
                 cursor.insertText(QString(apagar,' '),formato);
                 posicionar(linha,coluna);
             }
-        } else if (codigo=='J' && (valor==2 || valor==3)) {
-            cursor.select(QTextCursor::Document);
-            cursor.removeSelectedText();
-            coluna = 0;
-        } else if (codigo=='J' && valor==0) {
-            cursor.movePosition(QTextCursor::End,QTextCursor::KeepAnchor);
-            cursor.removeSelectedText();
-        }
+        } else if (codigo=='J') apagarTela(valor);
     }
 
 public:
-    void escrever(QTextDocument *documento, QString texto) {
+    void escrever(QTextDocument *documento, QString texto, int altura = 24) {
+        linhas = qMax(1,altura);
+        topo = qBound(qMax(0,documento->blockCount()-linhas),topo,documento->blockCount()-1);
         texto.prepend(pendente);
         pendente.clear();
         if (cursor.isNull() || cursor.document()!=documento) {
@@ -149,6 +189,7 @@ public:
                     cursor.movePosition(QTextCursor::EndOfBlock);
                     cursor.insertBlock();
                     coluna = 0;
+                    topo = qMax(topo,cursor.blockNumber()-linhas+1);
                 }
             }
             if (caractere.unicode()!=27) continue;
@@ -169,6 +210,8 @@ public:
                 continue;
             }
             if (texto[inicio]!='[') {
+                if (texto[inicio]=='7') controle('s',{});
+                if (texto[inicio]=='8') controle('u',{});
                 ++inicio;
                 continue;
             }

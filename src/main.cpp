@@ -738,6 +738,9 @@ class Janela : public QMainWindow {
         aoVivo->setMaximumBlockCount(20000);
         terminal->setDocument(aoVivo);
         auto anterior = criarDocumento();
+        auto linhasVisiveis = [terminal] {
+            return qMax(1,terminal->viewport()->height()/terminal->fontMetrics().lineSpacing());
+        };
         auto excluirLogs = [=,this](bool todos) {
             auto item = historico->currentItem();
             if (!todos && historico->currentRow()<=0) return;
@@ -773,14 +776,15 @@ class Janela : public QMainWindow {
             QFile log(item->data(Qt::UserRole).toString());
             anterior->clear();
             Terminal leitor;
-            leitor.escrever(anterior,cabecalhoLog(item->data(Qt::UserRole+1).toString(),pagina->dir.path()));
-            leitor.escrever(anterior,log.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(log.readAll()) : "Log indisponível.");
+            const int linhas = linhasVisiveis();
+            leitor.escrever(anterior,cabecalhoLog(item->data(Qt::UserRole+1).toString(),pagina->dir.path()),linhas);
+            leitor.escrever(anterior,log.open(QIODevice::ReadOnly) ? QString::fromLocal8Bit(log.readAll()) : "Log indisponível.",linhas);
             Terminal().escrever(anterior,resultadoLog(item->data(Qt::UserRole+2).toString(),item->data(Qt::UserRole+3)));
             terminal->setDocument(anterior);
         });
         auto cores = std::make_shared<Terminal>();
         connect(motor,&Processo::saida,pagina,[=](QString texto){
-            cores->escrever(aoVivo,texto);
+            cores->escrever(aoVivo,texto,linhasVisiveis());
             if (!historico->currentRow()) terminal->verticalScrollBar()->setValue(terminal->verticalScrollBar()->maximum());
         });
         auto pendentes = std::make_shared<QStringList>();
@@ -797,7 +801,7 @@ class Janela : public QMainWindow {
             historico->setCurrentRow(0);
             aoVivo->clear();
             *cores = Terminal();
-            cores->escrever(aoVivo,cabecalhoLog(comando,dir.path()));
+            cores->escrever(aoVivo,cabecalhoLog(comando,dir.path()),linhasVisiveis());
             if (!motor->iniciar(dir.absolutePath(),comando,caminho,jdk,coresSpring)) {
                 emit motor->terminou(-1,"ERRO");
                 throw QString("Falha ao iniciar processo ou criar log.");
