@@ -4,30 +4,81 @@
 #include <QDir>
 #include <QDateTime>
 #include <QSaveFile>
+#include <QRegularExpression>
+
+static QString campoTexto(const QJsonObject &obj, const QString &campo, int limite) {
+    auto valor = obj.value(campo);
+    if ((!valor.isUndefined() && !valor.isNull() && !valor.isString()) || valor.toString().size()>limite)
+        throw QString("Campo inválido no backup: ")+campo;
+    return valor.toString().trimmed();
+}
 
 static void validar(QJsonObject obj, bool projeto) {
     auto nome = obj["nome"].toString().trimmed();
     if (nome.isEmpty() || nome.size()>200) throw QString("Nome inválido no backup.");
     if (!projeto) return;
     auto tipo = obj["tipo"].toString();
-    if (!QStringList{"JAVA","ANGULAR","BAT"}.contains(tipo) || !QDir::isAbsolutePath(obj["pasta"].toString()))
+    auto caminho = campoTexto(obj,"pasta",1000);
+    if (!QStringList{"JAVA","ANGULAR","BAT"}.contains(tipo) || caminho.isEmpty() || !QDir::isAbsolutePath(caminho))
         throw QString("Tipo ou pasta inválida em ")+nome;
     if (tipo=="BAT") {
         auto bat = obj["arquivoBat"].toString();
-        if (bat!=QFileInfo(bat).fileName() || !bat.endsWith(".bat",Qt::CaseInsensitive))
+        if (bat.size()>255 || bat.contains(QRegularExpression(R"([\\/:*?"<>|\x00-\x1f\x7f-\x9f])")) ||
+            !bat.endsWith(".bat",Qt::CaseInsensitive))
             throw QString("Arquivo BAT inválido em ")+nome;
+        auto argumentos = obj["argumentosBat"].toString();
+        if (argumentos.contains(QRegularExpression(R"([&|<>()^%!\x00-\x1f\x7f-\x9f])")) || argumentos.count('"')%2)
+            throw QString("Argumentos BAT inválidos em ")+nome;
     }
     for (QString campo : {"installMaxsockets","npmScriptPorta","servePort"}) {
-        QString valor = obj[campo].toString();
-        if (!valor.isEmpty() && (valor.toInt()<1 || valor.toInt()>(campo=="installMaxsockets"?1000:65535)))
+        QString valor = campoTexto(obj,campo,10);
+        if (!valor.isEmpty() && (!QRegularExpression("^[0-9]{1,6}$").match(valor).hasMatch() ||
+            valor.toInt()<1 || valor.toInt()>(campo=="installMaxsockets"?1000:65535)))
             throw QString("Valor inválido em ")+campo;
     }
     for (QString campo : {"mavenObjetivos","npmPassos"}) {
         QStringList permitidos = campo=="npmPassos" ? QStringList{"INSTALL","BUILD","SERVE"} :
             QStringList{"CLEAN","VALIDATE","COMPILE","TEST","PACKAGE","VERIFY","INSTALL","SITE","DEPLOY"};
-        if (obj.contains(campo) && !obj[campo].isNull() && !obj[campo].isArray()) throw QString("Lista inválida em ")+campo;
+        if ((obj.contains(campo) && !obj[campo].isNull() && !obj[campo].isArray()) ||
+            obj[campo].toArray().size()>(campo=="npmPassos"?10:20)) throw QString("Lista inválida em ")+campo;
         for (const auto valor : obj[campo].toArray())
             if (!permitidos.contains(valor.toString())) throw QString("Opção inválida em ")+campo;
+    }
+}
+
+static void validarBackup(const QJsonObject &raiz) {
+    auto colecoes = raiz["colecoes"].toArray();
+    if (raiz["versao"].toInt()!=1 || !raiz["configuracao"].isObject() || colecoes.isEmpty() || colecoes.size()>500)
+        throw QString("O backup v1 exige configurações e de 1 a 500 coleções.");
+    auto geral = raiz["configuracao"].toObject();
+    for (QString campo : {"pastaMaven","settingsXml","jdkPadrao"}) campoTexto(geral,campo,1000);
+    campoTexto(geral,"javaOptsPadrao",2000);
+    QSet<QString> grupos, nomes, caminhos;
+    for (auto valor : colecoes) {
+        auto grupo = valor.toObject();
+        validar(grupo,false);
+        auto nomeGrupo = grupo["nome"].toString().trimmed().toCaseFolded();
+        if (grupos.contains(nomeGrupo)) throw QString("Coleção repetida: ")+nomeGrupo;
+        grupos.insert(nomeGrupo);
+        if (!grupo["projetos"].isArray() || grupo["projetos"].toArray().size()>1000)
+            throw QString("Lista de projetos inválida em ")+nomeGrupo;
+        for (auto item : grupo["projetos"].toArray()) {
+            auto obj = item.toObject();
+            validar(obj,true);
+            auto nome = obj["nome"].toString().trimmed().toCaseFolded();
+            if (nomes.contains(nome)) throw QString("Projeto repetido: ")+nome;
+            nomes.insert(nome);
+            for (QString campo : {"arquivoBat","jdk","pastaMaven","settingsXml"}) campoTexto(obj,campo,1000);
+            for (QString campo : {"argumentosBat","javaOpts","installOpts","buildOpts","serveOpts"}) campoTexto(obj,campo,2000);
+            auto script = campoTexto(obj,"npmScript",100);
+            if (!script.isEmpty() && !QRegularExpression("^[A-Za-z0-9:._@/-]+$").match(script).hasMatch())
+                throw QString("Script npm inválido em ")+nome;
+            auto chave = QDir::cleanPath(obj["pasta"].toString().trimmed());
+            if (obj["tipo"]=="BAT") chave = QDir(chave).filePath(obj["arquivoBat"].toString());
+            chave = chave.toCaseFolded();
+            if (caminhos.contains(chave)) throw QString("Projeto duplicado em ")+chave;
+            caminhos.insert(chave);
+        }
     }
 }
 
@@ -51,7 +102,8 @@ void Banco::exportar(QString caminho) {
         auto filhos = consultar("SELECT id FROM itens WHERE pai=? ORDER BY json_extract(dados,'$.ordem'),id",{id});
         while (filhos.next()) {
             auto obj = dados(filhos.value(0).toInt());
-            validar(obj,true);
+            auto data = QDateTime::fromString(obj["dataCadastro"].toString(),Qt::ISODateWithMs);
+            if (data.isValid()) obj["dataCadastro"] = data.toString("yyyy-MM-ddTHH:mm:ss.zzz");
             obj["ordem"] = int(projetos.size());
             projetos.append(obj);
         }
@@ -59,8 +111,9 @@ void Banco::exportar(QString caminho) {
         grupo["ordem"] = int(colecoes.size());
         colecoes.append(grupo);
     }
-    QJsonObject raiz{{"versao",1},{"geradoEm",QDateTime::currentDateTime().toString(Qt::ISODate)},
+    QJsonObject raiz{{"versao",1},{"geradoEm",QDateTime::currentDateTime().toString("yyyy-MM-ddTHH:mm:ss.zzz")},
                      {"configuracao",configuracao()},{"colecoes",colecoes}};
+    validarBackup(raiz);
     QSaveFile arquivo(caminho);
     auto bytes = QJsonDocument(raiz).toJson();
     if (!arquivo.open(QIODevice::WriteOnly) || arquivo.write(bytes)!=bytes.size() || !arquivo.commit())
@@ -71,22 +124,7 @@ QJsonObject Banco::lerBackup(QString caminho) {
     QFile arquivo(caminho);
     if (!arquivo.open(QIODevice::ReadOnly)) throw arquivo.errorString();
     auto raiz = QJsonDocument::fromJson(arquivo.readAll()).object();
-    auto colecoes = raiz["colecoes"].toArray();
-    if (raiz["versao"].toInt()!=1 || !raiz["configuracao"].isObject() ||
-        !raiz["colecoes"].isArray() || colecoes.size()>500) throw QString("Backup v1 inválido.");
-    QSet<QString> cadastrados;
-    for (auto valor : colecoes) {
-        auto grupo = valor.toObject();
-        validar(grupo,false);
-        if (!grupo["projetos"].isArray()) throw QString("Lista de projetos inválida.");
-        for (auto item : grupo["projetos"].toArray()) {
-            auto obj = item.toObject();
-            validar(obj,true);
-            auto chave = QDir::cleanPath(obj["pasta"].toString()+"/"+obj["arquivoBat"].toString()).toCaseFolded();
-            if (cadastrados.contains(chave)) throw QString("Projeto duplicado em ")+chave;
-            cadastrados.insert(chave);
-        }
-    }
+    validarBackup(raiz);
     return raiz;
 }
 
@@ -99,11 +137,14 @@ void Banco::restaurar(const QJsonObject &raiz) {
         for (auto valor : raiz["colecoes"].toArray()) {
             auto grupo = valor.toObject();
             auto projetos = grupo.take("projetos").toArray();
+            grupo["nome"] = grupo["nome"].toString().trimmed();
             grupo["ordem"] = ordem++;
             auto pai = consultar("INSERT INTO itens(dados) VALUES(?)",{QString::fromUtf8(QJsonDocument(grupo).toJson())}).lastInsertId();
             int posicao = 0;
             for (auto item : projetos) {
                 auto obj = item.toObject();
+                obj["nome"] = obj["nome"].toString().trimmed();
+                obj["pasta"] = QDir::toNativeSeparators(QDir::cleanPath(obj["pasta"].toString().trimmed()));
                 obj["ordem"] = posicao++;
                 consultar("INSERT INTO itens(pai,dados) VALUES(?,?)",{pai,QString::fromUtf8(QJsonDocument(obj).toJson())});
             }

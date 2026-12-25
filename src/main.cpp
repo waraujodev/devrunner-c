@@ -1090,8 +1090,23 @@ class Janela : public QMainWindow {
             if (caminho.isEmpty()) return;
             raiz = banco.lerBackup(caminho);
         }
-        auto mensagem = restaurar ? "Substituir os cadastros e configurações e apagar histórico e logs locais?" :
+        QString mensagem = restaurar ? "Substituir os cadastros e configurações e apagar histórico e logs locais?" :
                                     "Apagar o histórico e os logs locais?";
+        if (restaurar) {
+            QStringList ausentes;
+            for (auto grupo : raiz["colecoes"].toArray()) {
+                for (auto item : grupo.toObject()["projetos"].toArray()) {
+                    auto projeto = item.toObject();
+                    if (!QFileInfo(pasta(projeto).trimmed()).isDir())
+                        ausentes << projeto["nome"].toString();
+                }
+            }
+            if (!ausentes.isEmpty()) {
+                mensagem += QString("\n\nProjetos com pasta indisponível (%1): ").arg(ausentes.size())+
+                            ausentes.mid(0,5).join(", ")+(ausentes.size()>5 ? "…" : "")+
+                            ". Os cadastros serão restaurados mesmo assim.";
+            }
+        }
         if (QMessageBox::question(this,"Manutenção",mensagem,QMessageBox::Yes|QMessageBox::Cancel,
                                   QMessageBox::Cancel)!=QMessageBox::Yes) return;
         while (abas->count()) delete abas->widget(0);

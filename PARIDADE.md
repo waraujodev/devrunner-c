@@ -16,6 +16,8 @@ A comparação inicial foi estática. Presente significa que há implementação
 
 6. Terminal — progresso e cursor relativo registrados em b1a2e0b. Posicionamento absoluto, restauração do cursor e limpeza da tela aceitos pelo usuário.
 
+7. Backup — terminal registrado em e7ababb. Validação v1 alinhada ao backend do Electron e compilação Release concluída. Próximo passo: importar e exportar nas duas versões em perfis descartáveis, usando dados fictícios. Antes de restaurar, conferir o aviso de pastas ausentes. Evitar restaurar no perfil de uso diário, pois os logs locais são removidos.
+
 ## Matriz funcional
 
 | Área | Estado | Comparação e critério para concluir |
@@ -33,7 +35,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Histórico | Aceito | Exclusão individual e limpeza por projeto com confirmação, preservação de execuções ativas e segundo clique para voltar ao vivo. |
 | Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
-| Backup | Presente | Validar importação e exportação JSON v1 entre os aplicativos com dados de teste. A restauração substitui cadastros e remove o histórico local. |
+| Backup | Implementado | Validação compartilhada na importação e exportação, datas locais, aviso de pastas ausentes. Pendente interoperabilidade direta entre aplicativos. |
 | Distribuição | Implementado | gerar-instalador.bat gera portátil e instalador em out. Requer NSIS 3 no PATH ou em out/nsis. Instala em %LOCALAPPDATA%\Programs\DevRunnerc e registra a desinstalação em HKCU. |
 | Atualizações | Parcial | Edição instalada registrada no Windows baixa o setup oficial e confere tamanho e SHA-256. O usuário confirma e conclui no instalador. Portátil e fontes alternativas usam o navegador. Pendente validação com duas versões reais. |
 
