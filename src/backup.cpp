@@ -46,6 +46,8 @@ static void validar(QJsonObject obj, bool projeto) {
     }
 }
 
+static QString dataLocalBackup(QString data);
+
 static void validarBackup(const QJsonObject &raiz) {
     auto colecoes = raiz["colecoes"].toArray();
     if (raiz["versao"].toInt()!=1 || !raiz["configuracao"].isObject() || colecoes.isEmpty() || colecoes.size()>500)
@@ -65,6 +67,8 @@ static void validarBackup(const QJsonObject &raiz) {
         for (auto item : grupo["projetos"].toArray()) {
             auto obj = item.toObject();
             validar(obj,true);
+            auto data = campoTexto(obj,"dataCadastro",40);
+            if (!data.isEmpty()) dataLocalBackup(data);
             auto nome = obj["nome"].toString().trimmed().toCaseFolded();
             if (nomes.contains(nome)) throw QString("Projeto repetido: ")+nome;
             nomes.insert(nome);
@@ -92,6 +96,15 @@ void Banco::configurar(const QJsonObject &obj) {
     consultar("INSERT OR REPLACE INTO preferencias VALUES(1,?)",{QString::fromUtf8(QJsonDocument(obj).toJson())});
 }
 
+static QString dataLocalBackup(QString data) {
+    // O Electron usa LocalDateTime. Remova só o fuso, sem arredondar frações de segundo.
+    static const QRegularExpression formato(R"(^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?)(?:Z|[+-]\d\d:\d\d)?$)");
+    auto resultado = formato.match(data);
+    if (!resultado.hasMatch() || !QDateTime::fromString(resultado.captured(1).left(19)+"Z",Qt::ISODate).isValid())
+        throw QString("Data de cadastro inválida: ")+data;
+    return resultado.captured(1);
+}
+
 void Banco::exportar(QString caminho) {
     QJsonArray colecoes;
     auto grupos = consultar("SELECT id FROM itens WHERE pai IS NULL ORDER BY json_extract(dados,'$.ordem'),id");
@@ -102,8 +115,8 @@ void Banco::exportar(QString caminho) {
         auto filhos = consultar("SELECT id FROM itens WHERE pai=? ORDER BY json_extract(dados,'$.ordem'),id",{id});
         while (filhos.next()) {
             auto obj = dados(filhos.value(0).toInt());
-            auto data = QDateTime::fromString(obj["dataCadastro"].toString(),Qt::ISODateWithMs);
-            if (data.isValid()) obj["dataCadastro"] = data.toString("yyyy-MM-ddTHH:mm:ss.zzz");
+            if (!obj["dataCadastro"].toString().isEmpty())
+                obj["dataCadastro"] = dataLocalBackup(obj["dataCadastro"].toString());
             obj["ordem"] = int(projetos.size());
             projetos.append(obj);
         }

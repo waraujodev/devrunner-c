@@ -16,7 +16,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 
 6. Terminal — progresso e cursor relativo registrados em b1a2e0b. Posicionamento absoluto, restauração do cursor e limpeza da tela aceitos pelo usuário.
 
-7. Backup — terminal registrado em e7ababb. Validação v1 alinhada ao backend do Electron e compilação Release concluída. Próximo passo: importar e exportar nas duas versões em perfis descartáveis, usando dados fictícios. Antes de restaurar, conferir o aviso de pastas ausentes. Evitar restaurar no perfil de uso diário, pois os logs locais são removidos.
+7. Backup — validação v1 registrada em 792cc91. Interoperabilidade confirmada nos dois sentidos com o backend Java do Electron e a classe Banco do Qt em perfis descartáveis. Correção local de dataCadastro compilada. Próximo passo: validar a distribuição em conta Windows comum e a atualização entre versões.
 
 ## Matriz funcional
 
@@ -35,7 +35,7 @@ A comparação inicial foi estática. Presente significa que há implementação
 | Histórico | Aceito | Exclusão individual e limpeza por projeto com confirmação, preservação de execuções ativas e segundo clique para voltar ao vivo. |
 | Barra de status | Aceito | Contagem e tamanho conforme logsNaBarraStatus. Alerta acima de 500 execuções ou 200 MB por projeto. |
 | Configurações | Aceito | Edição com aba aberta, seleção de pastas e settings.xml por diálogo. Pasta do projeto Java ou Angular bloqueada durante execução. |
-| Backup | Implementado | Validação compartilhada na importação e exportação, datas locais, aviso de pastas ausentes. Pendente interoperabilidade direta entre aplicativos. |
+| Backup | Validado | JSON v1 nos dois sentidos com projetos Java, Angular e BAT, opções Maven e npm, coleção vazia e recolhida. Comparadas configurações e coleções após ida e volta. Aviso visual de pastas ausentes pendente. |
 | Distribuição | Implementado | gerar-instalador.bat gera portátil e instalador em out. Requer NSIS 3 no PATH ou em out/nsis. Instala em %LOCALAPPDATA%\Programs\DevRunnerc e registra a desinstalação em HKCU. |
 | Atualizações | Parcial | Edição instalada registrada no Windows baixa o setup oficial e confere tamanho e SHA-256. O usuário confirma e conclui no instalador. Portátil e fontes alternativas usam o navegador. Pendente validação com duas versões reais. |
 
