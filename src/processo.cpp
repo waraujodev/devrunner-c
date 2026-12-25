@@ -77,6 +77,7 @@ bool Processo::iniciar(const QString &pasta, const QString &comando, const QStri
     processo = info.hProcess;
     interrompido = false;
     timer.start(25);
+    emit iniciou();
     return true;
 }
 

@@ -13,6 +13,7 @@ public:
     void parar();
     bool ativo() const { return processo != nullptr; }
 signals:
+    void iniciou();
     void saida(const QString &texto);
     void terminou(int codigo, QString estado);
 private:

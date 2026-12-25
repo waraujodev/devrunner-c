@@ -111,7 +111,7 @@ class Janela : public QMainWindow {
     QTabWidget *abas = new QTabWidget;
     QMap<int, Processo*> motores;
 
-    void botao(QBoxLayout *layout, QString nome, std::function<void()> acao) {
+    QPushButton *botao(QBoxLayout *layout, QString nome, std::function<void()> acao) {
         auto *b = new QPushButton(nome);
         if (nome=="Executar") {
             b->setObjectName("executar");
@@ -125,6 +125,7 @@ class Janela : public QMainWindow {
             try { acao(); }
             catch (const QString &erro) { QMessageBox::warning(this, "DevRunnerc", erro); }
         });
+        return b;
     }
 
     int selecionado() const {
@@ -243,6 +244,185 @@ class Janela : public QMainWindow {
         carregar();
     }
 
+    static QStringList objetivosMaven() {
+        return {"CLEAN","VALIDATE","COMPILE","TEST","PACKAGE","VERIFY","INSTALL","SITE","DEPLOY"};
+    }
+
+    static QString fasesMaven(const QJsonObject &dados) {
+        const auto marcados = dados["mavenObjetivos"].toArray();
+        QStringList fases;
+        for (const auto &objetivo : objetivosMaven())
+            if (marcados.contains(objetivo)) fases << objetivo.toLower();
+        if (fases.isEmpty()) return {};
+        if (dados["mavenPularTestes"].toBool()) fases << "-DskipTests";
+        return fases.join(' ');
+    }
+
+    void configurarMaven(QWidget *painel, int id, const QJsonObject &dados, Processo *motor,
+                         std::function<void(QString)> executar) {
+        auto layout = new QVBoxLayout(painel);
+        layout->setContentsMargins(0,0,0,0);
+        auto jar = botao(layout,"Executar JAR",[executar]{ executar("Executar JAR"); });
+        auto rodar = botao(layout,"Executar fases Maven",[executar]{ executar("Fases Maven"); });
+        rodar->setIcon(icone(0xeab3));
+        auto pular = new QCheckBox("Pular testes  (-DskipTests)");
+        pular->setChecked(dados["mavenPularTestes"].toBool());
+        layout->addWidget(pular);
+        auto lista = new QListWidget;
+        lista->setSelectionMode(QAbstractItemView::NoSelection);
+        lista->setMinimumHeight(110);
+        layout->addWidget(lista);
+        const auto objetivos = objetivosMaven();
+        for (const auto &objetivo : objetivos) {
+            auto item = new QListWidgetItem(objetivo.toLower(),lista);
+            item->setCheckState(dados["mavenObjetivos"].toArray().contains(objetivo) ? Qt::Checked : Qt::Unchecked);
+        }
+        auto atualizarBotoes = [=] {
+            jar->setEnabled(!motor->ativo());
+            bool selecionado = false;
+            for (int i=0;i<lista->count();++i)
+                if (lista->item(i)->checkState()==Qt::Checked) selecionado = true;
+            rodar->setEnabled(!motor->ativo() && selecionado);
+        };
+        auto mostrarComando = [=](const QJsonObject &projeto) {
+            auto fases = fasesMaven(projeto);
+            rodar->setToolTip(fases.isEmpty() ? "Selecione as fases Maven" : "mvn "+fases);
+        };
+        auto salvar = [=,this] {
+            try {
+                auto projeto = banco.dados(id);
+                QJsonArray selecionados;
+                for (int i=0;i<lista->count();++i)
+                    if (lista->item(i)->checkState()==Qt::Checked) selecionados.append(objetivos.at(i));
+                projeto["mavenObjetivos"] = selecionados;
+                projeto["mavenPularTestes"] = pular->isChecked();
+                banco.salvar(id,projeto);
+                mostrarComando(projeto);
+                atualizarBotoes();
+            } catch (const QString &erro) {
+                rodar->setEnabled(false);
+                QMessageBox::warning(this,"Erro ao salvar opções Maven",erro);
+            }
+        };
+        connect(lista,&QListWidget::itemChanged,painel,salvar);
+        connect(pular,&QCheckBox::toggled,painel,salvar);
+        connect(motor,&Processo::iniciou,painel,atualizarBotoes);
+        connect(motor,&Processo::terminou,painel,atualizarBotoes);
+        mostrarComando(dados);
+        atualizarBotoes();
+    }
+
+    static QStringList pastasDist(const QDir &dir) {
+        QDirIterator arquivos(dir.filePath("dist"),{"index.html"},QDir::Files,QDirIterator::Subdirectories);
+        QStringList pastas;
+        while (arquivos.hasNext())
+            pastas << dir.relativeFilePath(QFileInfo(arquivos.next()).absolutePath());
+        pastas.sort();
+        return pastas;
+    }
+
+    static QString comandoNpm(QString passo, const QJsonObject &dados, const QString &dist) {
+        QString comando;
+        if (passo=="INSTALL") {
+            comando = "npm install";
+            auto sockets = dados["installMaxsockets"].toString();
+            if (!sockets.isEmpty()) comando += " --maxsockets "+QString::number(sockets.toInt());
+            comando += " "+dados["installOpts"].toString();
+        } else if (passo=="BUILD") {
+            comando = "npm run build "+dados["buildOpts"].toString();
+        } else if (passo=="SERVE") {
+            if (dist.isEmpty() || dist.contains('%')) throw QString("Pasta dist inválida.");
+            comando = "serve -s \""+dist+"\"";
+            auto porta = dados["servePort"].toString();
+            if (!porta.isEmpty()) comando += " -l "+QString::number(porta.toInt());
+            comando += " "+dados["serveOpts"].toString();
+        } else throw QString("Etapa npm inválida.");
+        validarArgumentos(comando);
+        return comando.trimmed();
+    }
+
+    void configurarNpm(QWidget *painel, int id, const QJsonObject &obj, Processo *motor,
+                       std::function<void(QString)> executar) {
+        auto layout = new QVBoxLayout(painel);
+        layout->setContentsMargins(0,0,0,0);
+        auto rodar = botao(layout,"Executar etapas npm",[=]{ executar("npm"); });
+        auto campos = new QWidget;
+        auto formulario = new QFormLayout(campos);
+        formulario->setContentsMargins(0,0,0,0);
+        layout->addWidget(campos);
+        QList<QCheckBox*> etapas;
+        for (QString nome : {"Install","Build","Serve"}) {
+            auto caixa = new QCheckBox(nome);
+            caixa->setChecked(obj["npmPassos"].toArray().contains(nome.toUpper()));
+            etapas << caixa;
+            if (nome=="Build") {
+                formulario->addRow(caixa);
+                continue;
+            }
+            const bool install = nome=="Install";
+            QString chave = install ? "installMaxsockets" : "servePort";
+            auto campo = new QLineEdit(obj[chave].toString());
+            campo->setPlaceholderText(install ? "maxsockets" : "porta");
+            campo->setAccessibleName(campo->placeholderText());
+            formulario->addRow(caixa,campo);
+            connect(campo,&QLineEdit::editingFinished,painel,[=,this] {
+                if (!campo->isModified()) return;
+                auto valor = campo->text().trimmed();
+                try {
+                    auto dados = banco.dados(id);
+                    int limite = install ? 1000 : 65535;
+                    if (!valor.isEmpty() && (valor.toInt()<1 || valor.toInt()>limite)) {
+                        campo->setText(dados[chave].toString());
+                        throw QString("Informe um valor entre 1 e %1 ou deixe o campo vazio.").arg(limite);
+                    }
+                    dados[chave] = valor;
+                    banco.salvar(id,dados);
+                    campo->setText(valor);
+                } catch (const QString &erro) { QMessageBox::warning(this,"npm",erro); }
+            });
+        }
+        auto versao = new QLineEdit;
+        versao->setPlaceholderText("Versão do serve (latest)");
+        layout->addWidget(versao);
+        auto instalar = botao(layout,"Instalar serve global",[=,this] {
+            auto valor = versao->text().trimmed();
+            if (valor.isEmpty()) valor = "latest";
+            if (!QRegularExpression("^[0-9A-Za-z.~-]+$").match(valor).hasMatch())
+                throw QString("Versão do serve inválida.");
+            auto comando = "npm install -g serve@"+valor;
+            if (QMessageBox::question(this,"Instalação global","Executar "+comando+"?")==QMessageBox::Yes)
+                executar(comando);
+        });
+        auto selecionados = [etapas] {
+            QJsonArray passos;
+            for (auto caixa : etapas)
+                if (caixa->isChecked()) passos.append(caixa->text().toUpper());
+            return passos;
+        };
+        auto atualizar = [=] {
+            rodar->setEnabled(!motor->ativo() && !selecionados().isEmpty());
+            instalar->setEnabled(!motor->ativo());
+            campos->setEnabled(!motor->ativo());
+        };
+        for (auto caixa : etapas) {
+            connect(caixa,&QCheckBox::toggled,painel,[=,this] {
+                try {
+                    auto dados = banco.dados(id);
+                    dados["npmPassos"] = selecionados();
+                    banco.salvar(id,dados);
+                    atualizar();
+                } catch (const QString &erro) {
+                    QSignalBlocker bloquear(caixa);
+                    caixa->toggle();
+                    QMessageBox::warning(this,"npm",erro);
+                }
+            });
+        }
+        connect(motor,&Processo::iniciou,painel,atualizar);
+        connect(motor,&Processo::terminou,painel,atualizar);
+        atualizar();
+    }
+
     void abrir(int id) {
         auto obj = banco.dados(id);
         auto tipo = obj["tipo"].toString();
@@ -270,8 +450,6 @@ class Janela : public QMainWindow {
         linha->setContentsMargins(0,0,0,0);
         painel->addWidget(comandos);
         auto opcoes = new QComboBox;
-        auto itens = new QListView;
-        opcoes->setView(itens);
         auto args = new QLineEdit;
         args->setPlaceholderText("Argumentos");
         linha->addWidget(opcoes);
@@ -281,16 +459,12 @@ class Janela : public QMainWindow {
             opcoes->addItem(obj["arquivoBat"].toString());
             args->setText(obj["argumentosBat"].toString());
         } else if (tipo == "JAVA") {
-            opcoes->addItems({"spring-boot:run","Fases Maven","Executar JAR"});
-            args->setPlaceholderText("Fases Maven, ex. clean package");
-            args->setText(obj["mavenObjetivos"].toVariant().toStringList().join(' ').toLower());
+            opcoes->addItem("spring-boot:run");
         } else {
             QFile pacote(dir.filePath("package.json"));
             if (pacote.open(QIODevice::ReadOnly))
                 opcoes->addItems(QJsonDocument::fromJson(pacote.readAll()).object()["scripts"].toObject().keys());
             opcoes->setCurrentText(obj["npmScript"].toString());
-            for (QString acao : {"Install","Build","Serve","Instalar serve global"})
-                opcoes->addItem(acao,acao);
             args->setPlaceholderText("Porta do script npm (opcional)");
             args->setText(obj["npmScriptPorta"].toString());
         }
@@ -316,7 +490,11 @@ class Janela : public QMainWindow {
         coluna->addLayout(corpo);
         corpo->addWidget(area);
         corpo->addWidget(ferramentas);
-        int inicioExtras = tipo=="ANGULAR" ? opcoes->count()-4 : 1;
+        bool iniciarNpm = tipo=="ANGULAR" && opcoes->count()==0;
+        auto extrasProjeto = new QWidget(comandos);
+        linha->addWidget(extrasProjeto);
+        auto iniciar = new QWidget(comandos);
+        linha->addWidget(iniciar);
         auto abrirPainel = [=](QString nome, bool extras) {
             bool logs = nome=="Histórico";
             if (!lateral->isHidden() && titulo->text()==nome) {
@@ -327,11 +505,10 @@ class Janela : public QMainWindow {
             titulo->setText(nome);
             comandos->setVisible(!logs);
             historico->setVisible(logs);
-            for (int i=0;i<opcoes->count();++i)
-                itens->setRowHidden(i,(i>=inicioExtras)!=extras);
-            if ((opcoes->currentIndex()>=inicioExtras)!=extras)
-                opcoes->setCurrentIndex(extras ? inicioExtras : inicioExtras ? 0 : -1);
-            args->setVisible(tipo=="BAT" || (tipo=="JAVA" ? extras : !extras));
+            extrasProjeto->setVisible(extras);
+            iniciar->setVisible(!extras);
+            opcoes->setVisible(!extras);
+            args->setVisible(tipo=="BAT" || (tipo=="ANGULAR" && !extras));
         };
         auto grupo = new QActionGroup(ferramentas);
         grupo->setExclusionPolicy(QActionGroup::ExclusionPolicy::ExclusiveOptional);
@@ -345,8 +522,8 @@ class Janela : public QMainWindow {
         if (tipo=="ANGULAR") ferramenta("npm",0xeb29,true);
         ferramenta("Histórico",0xea82);
         lateral->hide();
-        abrirPainel(inicioExtras ? "Ações" : "npm",inicioExtras==0);
-        grupo->actions().at(inicioExtras ? 0 : 1)->setChecked(true);
+        abrirPainel(iniciarNpm ? "npm" : "Ações",iniciarNpm);
+        grupo->actions().at(iniciarNpm ? 1 : 0)->setChecked(true);
         auto atualizar = [=,this] {
             historico->clear();
             historico->addItem("Ao vivo");
@@ -390,7 +567,38 @@ class Janela : public QMainWindow {
             cores->escrever(aoVivo,texto);
             if (!historico->currentRow()) terminal->verticalScrollBar()->setValue(terminal->verticalScrollBar()->maximum());
         });
+        auto pendentes = std::make_shared<QStringList>();
+        auto iniciarComando = [=,this](QString comando, QString jdk, bool coresSpring) {
+            if (motor->ativo()) throw QString("Já existe uma execução neste projeto.");
+            if (!dir.exists()) throw QString("Pasta indisponível.");
+            QString sub = banco.logs+"/"+QString::number(id);
+            if (!QDir().mkpath(sub)) throw QString("Erro ao criar pasta de logs.");
+            auto caminho = sub+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".log";
+            auto q = banco.consultar("INSERT INTO execucoes(projeto,comando,log) VALUES(?,?,?)",{id,comando,caminho});
+            motor->setProperty("execucao",q.lastInsertId());
+            motor->setProperty("comando",comando);
+            historico->setCurrentRow(0);
+            aoVivo->clear();
+            *cores = Terminal();
+            cores->escrever(aoVivo,cabecalhoLog(comando,dir.path()));
+            if (!motor->iniciar(dir.absolutePath(),comando,caminho,jdk,coresSpring)) {
+                emit motor->terminou(-1,"ERRO");
+                throw QString("Falha ao iniciar processo ou criar log.");
+            }
+            statusBar()->showMessage(abas->tabText(abas->currentIndex())+" | "+dir.path()+" | "+comando);
+        };
+        auto proximo = [=] {
+            auto comando = pendentes->takeFirst();
+            if (comando.isEmpty()) {
+                auto pastas = pastasDist(dir);
+                if (pastas.size()!=1)
+                    throw QString("O build precisa gerar uma única pasta com index.html em dist. Execute Serve separadamente para escolher a pasta.");
+                comando = comandoNpm("SERVE",obj,pastas.first());
+            }
+            iniciarComando(comando,{},false);
+        };
         connect(motor,&Processo::terminou,pagina,[=,this](int codigo,QString estado){
+            if (estado!="OK" || codigo!=0) pendentes->clear();
             *cores = Terminal();
             emit motor->saida(resultadoLog(estado,codigo));
             try {
@@ -399,9 +607,13 @@ class Janela : public QMainWindow {
                 atualizar();
                 if (abas->currentWidget()==pagina)
                     statusBar()->showMessage(abas->tabText(abas->currentIndex())+" | "+dir.path()+" | "+estado+" | "+motor->property("comando").toString());
-            } catch (const QString &erro) { QMessageBox::critical(this,"Histórico",erro); }
+                if (!pendentes->isEmpty()) proximo();
+            } catch (const QString &erro) {
+                pendentes->clear();
+                QMessageBox::critical(this,"Execução",erro);
+            }
         });
-        botao(linha,"Executar",[=,this] {
+        auto executar = [=,this](QString opcao, bool painelNpm = false) {
             if (motor->ativo()) throw QString("Já existe uma execução neste projeto.");
             if (!dir.exists()) throw QString("Pasta indisponível.");
             auto dados = banco.dados(id);
@@ -414,7 +626,6 @@ class Janela : public QMainWindow {
                 return valor;
             };
             QString comando, jdk;
-            auto opcao = opcoes->currentText();
             auto parametros = args->isHidden() ? QString() : args->text().trimmed();
             validarArgumentos(parametros);
             if (tipo == "BAT") {
@@ -447,40 +658,34 @@ class Janela : public QMainWindow {
                     validarArgumentos(opts);
                     comando = "java "+opts+" -jar \"target\\"+jar+"\"";
                 } else if (opcao == "Fases Maven") {
-                    if (!QRegularExpression("^[a-zA-Z0-9:._ -]+$").match(parametros).hasMatch())
-                        throw QString("Informe as fases Maven.");
-                    auto fases = parametros.toUpper().split(' ',Qt::SkipEmptyParts);
-                    for (auto fase : fases)
-                        if (!QStringList{"CLEAN","VALIDATE","COMPILE","TEST","PACKAGE","VERIFY","INSTALL","SITE","DEPLOY"}.contains(fase))
-                            throw QString("Fase Maven inválida. ")+fase;
-                    dados["mavenObjetivos"] = QJsonArray::fromStringList(fases);
-                    comando = executavel+" "+parametros.toLower();
-                    if (dados["mavenPularTestes"].toBool()) comando += " -DskipTests";
+                    const auto fases = fasesMaven(dados);
+                    if (fases.isEmpty()) throw QString("Selecione pelo menos uma fase Maven.");
+                    comando = executavel+" "+fases;
                 } else comando = executavel+" spring-boot:run";
-            } else if (opcoes->currentData().isValid()) {
-                if (opcao=="Instalar serve global") {
-                    if (QMessageBox::question(this,"Instalação global","Instalar serve globalmente?")!=QMessageBox::Yes) return;
-                    comando = "npm install -g serve@latest";
-                } else if (opcao=="Install") {
-                    auto sockets = dados["installMaxsockets"].toString();
-                    comando = "npm install";
-                    if (!sockets.isEmpty()) comando += " --maxsockets "+QString::number(sockets.toInt());
-                    comando += " "+dados["installOpts"].toString();
-                } else if (opcao=="Build") {
-                    comando = "npm run build "+dados["buildOpts"].toString();
-                } else {
-                    QDirIterator arquivos(dir.filePath("dist"),{"index.html"},QDir::Files,QDirIterator::Subdirectories);
-                    QStringList pastas;
-                    while (arquivos.hasNext()) pastas << dir.relativeFilePath(QFileInfo(arquivos.next()).absolutePath());
-                    auto dist = escolher("Pasta dist",pastas);
-                    if (dist.isEmpty()) return;
-                    if (dist.contains('%')) throw QString("Pasta dist inválida.");
-                    comando = "serve -s \""+dist+"\"";
-                    auto porta = dados["servePort"].toString();
-                    if (!porta.isEmpty()) comando += " -l "+QString::number(porta.toInt());
-                    comando += " "+dados["serveOpts"].toString();
+            } else if (painelNpm) {
+                if (opcao!="npm") {
+                    iniciarComando(opcao,{},false);
+                    return;
                 }
-                validarArgumentos(comando);
+                const auto passos = dados["npmPassos"].toArray();
+                QStringList fila;
+                if (passos.contains("INSTALL")) fila << comandoNpm("INSTALL",dados,{});
+                if (passos.contains("BUILD")) fila << comandoNpm("BUILD",dados,{});
+                if (passos.contains("SERVE")) {
+                    auto pastas = pastasDist(dir);
+                    if (passos.contains("BUILD") && pastas.size()<=1) {
+                        fila << QString();
+                    } else {
+                        if (pastas.isEmpty()) throw QString("Nenhum index.html em dist. Marque Build para gerar os arquivos.");
+                        auto dist = pastas.size()==1 ? pastas.first() : escolher("Pasta dist",pastas);
+                        if (dist.isEmpty()) return;
+                        fila << comandoNpm("SERVE",dados,dist);
+                    }
+                }
+                if (fila.isEmpty()) throw QString("Selecione uma etapa npm.");
+                *pendentes = fila;
+                proximo();
+                return;
             } else {
                 if (!QRegularExpression("^[a-zA-Z0-9:._@/-]+$").match(opcao).hasMatch())
                     throw QString("Script npm inválido.");
@@ -493,23 +698,17 @@ class Janela : public QMainWindow {
                 dados["npmScript"] = opcao;
             }
             banco.salvar(id,dados);
-            QString sub = banco.logs+"/"+QString::number(id);
-            if (!QDir().mkpath(sub)) throw QString("Erro ao criar pasta de logs.");
-            auto caminho = sub+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".log";
-            auto q = banco.consultar("INSERT INTO execucoes(projeto,comando,log) VALUES(?,?,?)",{id,comando,caminho});
-            motor->setProperty("execucao",q.lastInsertId());
-            motor->setProperty("comando",comando);
-            historico->setCurrentRow(0);
-            aoVivo->clear();
-            *cores = Terminal();
-            cores->escrever(aoVivo,cabecalhoLog(comando,dir.path()));
             const bool coresSpring = tipo=="JAVA" && (opcao=="spring-boot:run" || opcao=="Executar JAR");
-            if (!motor->iniciar(dir.absolutePath(),comando,caminho,jdk,coresSpring)) {
-                emit motor->terminou(-1,"ERRO");
-                throw QString("Falha ao iniciar processo ou criar log.");
-            }
-            statusBar()->showMessage(abas->tabText(abas->currentIndex())+" | "+dir.path()+" | "+comando);
-        });
+            iniciarComando(comando,jdk,coresSpring);
+        };
+        auto linhaInicio = new QVBoxLayout(iniciar);
+        linhaInicio->setContentsMargins(0,0,0,0);
+        botao(linhaInicio,"Executar",[=]{ executar(opcoes->currentText()); });
+        if (tipo=="JAVA") {
+            configurarMaven(extrasProjeto,id,obj,motor,executar);
+        } else if (tipo=="ANGULAR") {
+            configurarNpm(extrasProjeto,id,obj,motor,[executar](QString acao){ executar(acao,true); });
+        }
         botao(linha,"Parar",[motor]{ motor->parar(); });
         botao(linha,"Limpar tela",[terminal]{ terminal->clear(); });
         int indice = abas->addTab(pagina,iconeProjeto(tipo),obj["nome"].toString());
@@ -552,13 +751,10 @@ class Janela : public QMainWindow {
             texto("pastaMaven","Pasta do Maven");
             texto("settingsXml","settings.xml");
             texto(id?"javaOpts":"javaOptsPadrao","Opções da JVM");
-            if (id) marca("mavenPularTestes","Pular testes Maven");
-            else marca("logsNaBarraStatus","Exibir logs na barra de status");
+            if (!id) marca("logsNaBarraStatus","Exibir logs na barra de status");
         } else if (obj["tipo"].toString()=="ANGULAR") {
-            texto("installMaxsockets","Maxsockets (1 a 1000)");
             texto("installOpts","Opções de instalação");
             texto("buildOpts","Opções de build");
-            texto("servePort","Porta do serve");
             texto("serveOpts","Opções do serve");
         } else texto("argumentosBat","Argumentos BAT");
         QDialogButtonBox botoes(QDialogButtonBox::Save|QDialogButtonBox::Cancel);
