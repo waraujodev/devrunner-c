@@ -115,9 +115,56 @@ class ListaHistorico : public QListWidget {
     }
 };
 
+class ArvoreProjetos : public QTreeWidget {
+public:
+    std::function<void(QTreeWidgetItem*,QTreeWidgetItem*,int)> reposicionar;
+
+    ArvoreProjetos() {
+        setDragDropMode(QAbstractItemView::InternalMove);
+        setDefaultDropAction(Qt::MoveAction);
+        setDropIndicatorShown(true);
+    }
+
+protected:
+    void startDrag(Qt::DropActions) override {
+        // A janela aplica a movimentação após salvar a ordem no SQLite.
+        QDrag arrasto(this);
+        arrasto.setMimeData(model()->mimeData(selectedIndexes()));
+        arrasto.exec(Qt::MoveAction);
+    }
+
+    void dropEvent(QDropEvent *evento) override {
+        auto origem = currentItem();
+        auto alvo = itemAt(evento->position().toPoint());
+        auto raiz = invisibleRootItem();
+        if (evento->source()!=this || !origem || alvo==origem) return;
+        auto destino = raiz;
+        int indice = raiz->childCount();
+        if (alvo) {
+            if (origem->parent() && !alvo->parent()) {
+                destino = alvo;
+                indice = destino->childCount();
+            } else {
+                if (bool(origem->parent())!=bool(alvo->parent())) return;
+                if (alvo->parent()) destino = alvo->parent();
+                indice = destino->indexOfChild(alvo);
+                if (evento->position().y()>visualItemRect(alvo).center().y()) ++indice;
+            }
+        } else if (origem->parent()) return;
+        if (destino==(origem->parent() ? origem->parent() : raiz) && destino->indexOfChild(origem)<indice)
+            --indice;
+        try {
+            reposicionar(origem,destino,indice);
+            evento->acceptProposedAction();
+        } catch (const QString &erro) {
+            QMessageBox::warning(this,"Mover",erro);
+        }
+    }
+};
+
 class Janela : public QMainWindow {
     Banco banco;
-    QTreeWidget *arvore = new QTreeWidget;
+    ArvoreProjetos *arvore = new ArvoreProjetos;
     QTabWidget *abas = new QTabWidget;
     QMap<int, Processo*> motores;
     QLabel *resumoLogs = new QLabel;
@@ -185,6 +232,7 @@ class Janela : public QMainWindow {
     }
 
     void carregar() {
+        QSignalBlocker bloquear(arvore);
         arvore->clear();
         QMap<int,QTreeWidgetItem*> grupos;
         auto q = banco.consultar("SELECT id,pai,dados FROM itens ORDER BY pai,json_extract(dados,'$.ordem'),id");
@@ -237,7 +285,7 @@ class Janela : public QMainWindow {
     }
 
     void mover(int passo) {
-        int id = selecionado();
+        selecionado();
         auto item = arvore->currentItem();
         auto grupo = item->parent() ? item->parent() : arvore->invisibleRootItem();
         auto destino = grupo;
@@ -253,16 +301,32 @@ class Janela : public QMainWindow {
         int atual = grupo->indexOfChild(item);
         int novo = passo ? atual+passo : destino->childCount();
         if (passo && (novo<0 || novo>=grupo->childCount())) return;
+        reposicionar(item,destino,novo);
+    }
+
+    void reposicionar(QTreeWidgetItem *item, QTreeWidgetItem *destino, int novo) {
+        auto grupo = item->parent() ? item->parent() : arvore->invisibleRootItem();
+        int atual = grupo->indexOfChild(item);
+        if (grupo==destino && atual==novo) return;
+        bool expandido = item->isExpanded();
         if (!banco.db.transaction()) throw banco.db.lastError().text();
         try {
+            QSignalBlocker bloquear(arvore);
             grupo->takeChild(atual);
             destino->insertChild(qMin(novo,destino->childCount()),item);
-            if (!passo) banco.consultar("UPDATE itens SET pai=? WHERE id=?",{destino->data(0,Qt::UserRole),id});
-            for (int i=0;i<destino->childCount();++i)
-                banco.consultar("UPDATE itens SET dados=json_set(dados,'$.ordem',?) WHERE id=?",
-                                {i,destino->child(i)->data(0,Qt::UserRole)});
+            if (grupo!=destino)
+                banco.consultar("UPDATE itens SET pai=? WHERE id=?",{destino->data(0,Qt::UserRole),item->data(0,Qt::UserRole)});
+            auto salvarOrdem = [this](QTreeWidgetItem *pai) {
+                for (int i=0;i<pai->childCount();++i)
+                    banco.consultar("UPDATE itens SET dados=json_set(dados,'$.ordem',?) WHERE id=?",
+                                    {i,pai->child(i)->data(0,Qt::UserRole)});
+            };
+            salvarOrdem(destino);
+            if (grupo!=destino) salvarOrdem(grupo);
             if (!banco.db.commit()) throw banco.db.lastError().text();
-            destino->setExpanded(true);
+            if (!item->parent()) item->setExpanded(expandido);
+            bloquear.unblock();
+            if (item->parent()) destino->setExpanded(true);
             arvore->setCurrentItem(item);
         } catch (...) {
             banco.db.rollback();
@@ -919,6 +983,20 @@ public:
         espaco->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Expanding);
         atividades->addWidget(espaco);
         arvore->setHeaderLabel("Projetos");
+        arvore->reposicionar = [this](auto item,auto destino,int indice){ reposicionar(item,destino,indice); };
+        auto salvarRecolhimento = [this](QTreeWidgetItem *item) {
+            if (item->parent()) return;
+            try {
+                banco.consultar("UPDATE itens SET dados=json_set(dados,'$.recolhida',json(?)) WHERE id=?",
+                                {item->isExpanded() ? "false" : "true",item->data(0,Qt::UserRole)});
+            } catch (const QString &erro) {
+                QSignalBlocker bloquear(arvore);
+                item->setExpanded(!item->isExpanded());
+                QMessageBox::warning(this,"Coleção",erro);
+            }
+        };
+        connect(arvore,&QTreeWidget::itemExpanded,this,salvarRecolhimento);
+        connect(arvore,&QTreeWidget::itemCollapsed,this,salvarRecolhimento);
         arvore->setContextMenuPolicy(Qt::CustomContextMenu);
         auto contexto = new QMenu(arvore);
         auto comando = [&](QString nome, std::function<void()> executar) {

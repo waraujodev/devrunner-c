@@ -11,14 +11,14 @@ A comparação inicial foi estática. Presente significa que há implementação
 1. Maven — testado e aceito pelo usuário.
 2. npm — testado e aceito pelo usuário. O compilador emitiu o aviso C4701 em src/terminal.h sobre a variável valido.
 3. Histórico e resumo na barra de status — aceitos pelo usuário. Histórico registrado no commit b040660.
-4. Navegação e configurações — seguir a matriz. Deixar atualização e distribuição para depois dos fluxos locais.
+4. Navegação — resumo da barra de status registrado em 8c416d6. Arraste e persistência das coleções aceitos pelo usuário. Próximo item: abas. Depois seguir para configurações.
 
 ## Matriz funcional
 
 | Área | Estado | Comparação e critério para concluir |
 |---|---|---|
 | Cadastro | Presente | Detectar pom.xml, package.json e BAT. Escolher entre manifestos quando ambos existirem. |
-| Collections e projetos | Parcial | Subir, descer e mover por menu já existem. Permitir arrastar para mover e reordenar. Salvar o estado recolhido ao fechar e reabrir. |
+| Collections e projetos | Aceito | Reordenação por arraste e por menu, movimentação entre coleções e persistência do estado recolhido. |
 | Abas | Parcial | Abrir e fechar já funcionam. Implementar arraste, botão do meio e lista de abas abertas. Preservar confirmação com comando ativo. |
 | Spring Boot e JAR | Presente | Executar spring-boot:run e JAR de target com JDK e opções de JVM configuráveis. |
 | Maven | Aceito | Painel com nove fases, Pular testes, prévia dos argumentos, persistência por projeto e acesso independente ao JAR. |
